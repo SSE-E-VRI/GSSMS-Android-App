@@ -284,6 +284,7 @@ enum AppDestination {
   profile,
   profileEdit,
   workOrderAudit,
+  camcBreakdowns,
 }
 
 bool _hasEnergyAccess(UserSession session) {
@@ -310,6 +311,8 @@ bool canAccessDestination(UserSession? session, AppDestination destination) {
       case AppDestination.work:
       case AppDestination.notifications:
         return sessionAllows(session, 'maintenance.view');
+      case AppDestination.camcBreakdowns:
+        return true;
       case AppDestination.assets:
       case AppDestination.scanAsset:
       case AppDestination.maintenance:
@@ -332,6 +335,9 @@ bool canAccessDestination(UserSession? session, AppDestination destination) {
     case AppDestination.profileEdit:
     case AppDestination.workOrderAudit:
       return true;
+    case AppDestination.camcBreakdowns:
+      // Backed by `contracts/my-camc-breakdowns/`, contract staff only.
+      return false;
     case AppDestination.work:
       return sessionAllowsAny(session, const [
         'maintenance.view',
