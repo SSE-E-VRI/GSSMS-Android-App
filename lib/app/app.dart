@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../core/push/push_registration_controller.dart';
 import '../core/sync/sync_manager.dart';
 import '../core/theme/app_theme.dart';
 import '../core/theme/theme_mode_controller.dart';
@@ -31,6 +32,7 @@ class _GssmsAppState extends ConsumerState<GssmsApp>
     // becomes available instead of waiting for a new mutation.
     _authSub =
         ref.listenManual<AuthState>(authControllerProvider, (previous, next) {
+      ref.read(pushRegistrationProvider.notifier).onAuthChanged(previous, next);
       if (next is! Authenticated && previous is Authenticated) {
         _navigatorKey.currentState?.popUntil((route) => route.isFirst);
       }
