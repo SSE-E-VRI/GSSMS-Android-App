@@ -5,6 +5,8 @@ import '../../../auth/domain/models/user_session.dart';
 import '../../../auth/domain/rbac.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../../auth/presentation/widgets/permission_denied_view.dart';
+import '../../../camc_breakdowns/presentation/controllers/camc_breakdown_controllers.dart';
+import '../../../camc_breakdowns/presentation/screens/camc_breakdown_list_screen.dart';
 import '../../../complaints/presentation/screens/complaint_list_screen.dart';
 import '../../../deficiencies/presentation/screens/deficiency_list_screen.dart';
 import '../../../inspections/presentation/screens/inspection_list_screen.dart';
@@ -64,6 +66,15 @@ class _WorkScreenState extends ConsumerState<WorkScreen> {
         label: 'Deficiencies',
         icon: Icons.rule_outlined,
         widget: DeficiencyListScreen(isEmbedded: true),
+      ));
+    }
+
+    if (canAccessDestination(effectiveSession, AppDestination.camcBreakdowns)) {
+      final pending = ref.watch(camcUnacknowledgedCountProvider) ?? 0;
+      items.add(_WorkStreamItem(
+        label: pending > 0 ? 'CAMC Breakdowns ($pending)' : 'CAMC Breakdowns',
+        icon: Icons.build_circle_outlined,
+        widget: const CamcBreakdownListScreen(isEmbedded: true),
       ));
     }
 

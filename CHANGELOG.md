@@ -8,6 +8,11 @@ visible feature or change in what the app shows; MAJOR is a breaking change or
 forced update. The app talks to the GSSMS web/backend; API changes are additive,
 so older app builds keep working.
 
+## [Unreleased]
+
+### Added
+- Contract staff can see the CAMC breakdowns their firm was called for (Home attention card and a "CAMC Breakdowns" tab in Work) and acknowledge each one once, after a confirmation. Online only; nothing is stored on the device.
+
 ## [0.3.11+16] - 2026-10-27
 
 ### Fixed
