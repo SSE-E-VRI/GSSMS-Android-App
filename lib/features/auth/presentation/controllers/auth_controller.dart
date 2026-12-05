@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gssms_mobile/core/auth/session_cleanup.dart';
 import 'package:gssms_mobile/core/config/app_config.dart';
 import 'package:gssms_mobile/core/network/dio_client.dart';
+import 'package:gssms_mobile/core/push/push_navigation.dart';
 import 'package:gssms_mobile/core/push/push_registration_controller.dart';
 import 'package:gssms_mobile/core/storage/secure_storage_service.dart';
 import 'package:gssms_mobile/core/storage/offline_session_store.dart';
@@ -393,6 +394,9 @@ class AuthController extends Notifier<AuthState> {
     _opGenBox = Object();
     _pendingPassword = null;
     state = const AuthLoading('Signing out...');
+    try {
+      ref.read(pendingPushTargetProvider.notifier).clear();
+    } catch (_) {}
     var credentialsCleared = true;
     // Unregister the push token while the access token is still valid.
     await _pushSignOut(expired: false);

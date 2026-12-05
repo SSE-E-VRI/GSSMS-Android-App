@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/push/push_registration_controller.dart';
+import '../core/push/push_tap_coordinator.dart';
 import '../core/sync/sync_manager.dart';
 import '../core/theme/app_theme.dart';
 import '../core/theme/theme_mode_controller.dart';
@@ -23,6 +24,8 @@ class _GssmsAppState extends ConsumerState<GssmsApp>
     with WidgetsBindingObserver {
   ProviderSubscription<AuthState>? _authSub;
   final _navigatorKey = GlobalKey<NavigatorState>();
+  final _messengerKey = GlobalKey<ScaffoldMessengerState>();
+  PushTapCoordinator? _pushTaps;
 
   @override
   void initState() {
@@ -46,11 +49,17 @@ class _GssmsAppState extends ConsumerState<GssmsApp>
     Future.microtask(() {
       unawaited(ref.read(authControllerProvider.notifier).restoreSession());
     });
+    _pushTaps = PushTapCoordinator(
+      container: ProviderScope.containerOf(context, listen: false),
+      navigatorKey: _navigatorKey,
+      messengerKey: _messengerKey,
+    )..start();
   }
 
   @override
   void dispose() {
     _authSub?.close();
+    _pushTaps?.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -78,6 +87,7 @@ class _GssmsAppState extends ConsumerState<GssmsApp>
 
     return MaterialApp(
       navigatorKey: _navigatorKey,
+      scaffoldMessengerKey: _messengerKey,
       title: 'GSSMS Mobile',
       theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,
