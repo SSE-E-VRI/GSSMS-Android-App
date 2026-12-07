@@ -732,7 +732,7 @@ class WorkOrderRepository implements IWorkOrderRepository {
           payload: {
             'status': status,
             if (status == 'TECH_COMPLETED')
-              'device_completed_at': DateTime.now().toIso8601String(),
+              'device_completed_at': DateTime.now().toUtc().toIso8601String(),
             if (remarks != null) 'remarks': remarks,
             if (checklist != null) 'checklist': checklist,
             if (evidence != null) 'evidence': evidence,
@@ -1030,6 +1030,7 @@ class WorkOrderRepository implements IWorkOrderRepository {
           'technician_name': technicianName,
           'remarks': remarks,
           if (supervisorName != null) 'supervisor_name': supervisorName,
+          'device_completed_at': DateTime.now().toUtc().toIso8601String(),
         },
         createdAt: DateTime.now(),
       ));
@@ -1114,7 +1115,7 @@ class WorkOrderRepository implements IWorkOrderRepository {
             'file_path': imagePath,
             // Frozen provenance — replayed verbatim by SyncManager.
             'source': resolvedSource,
-            if (capturedAt != null) 'captured_at': capturedAt.toIso8601String(),
+            if (capturedAt != null) 'captured_at': capturedAt.toUtc().toIso8601String(),
             if (latitude != null &&
                 longitude != null &&
                 locationAccuracyM != null &&
@@ -1122,7 +1123,7 @@ class WorkOrderRepository implements IWorkOrderRepository {
               'latitude': latitude,
               'longitude': longitude,
               'location_accuracy_m': locationAccuracyM,
-              'location_recorded_at': locationRecordedAt.toIso8601String(),
+              'location_recorded_at': locationRecordedAt.toUtc().toIso8601String(),
             },
           },
           createdAt: DateTime.now(),

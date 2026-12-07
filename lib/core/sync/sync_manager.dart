@@ -713,6 +713,8 @@ class SyncManager extends Notifier<SyncState> {
           remarks: asJsonString(cmd.payload['remarks']),
           checklist: checklist,
           evidence: evidence,
+          deviceCompletedAt: DateTime.tryParse(
+              asJsonString(cmd.payload['device_completed_at']) ?? ''),
           idempotencyKey: cmd.idempotencyKey,
         );
         break;
@@ -728,6 +730,8 @@ class SyncManager extends Notifier<SyncState> {
           technicianName: asJsonString(cmd.payload['technician_name']) ?? '',
           remarks: asJsonString(cmd.payload['remarks']) ?? '',
           supervisorName: asJsonString(cmd.payload['supervisor_name']),
+          deviceCompletedAt: DateTime.tryParse(
+              asJsonString(cmd.payload['device_completed_at']) ?? ''),
           idempotencyKey: cmd.idempotencyKey,
         );
         break;

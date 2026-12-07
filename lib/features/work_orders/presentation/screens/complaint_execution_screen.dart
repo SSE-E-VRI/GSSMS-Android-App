@@ -297,7 +297,7 @@ class _ComplaintExecutionScreenState
             .where((r) => r['parameter']!.isNotEmpty && r['value']!.isNotEmpty)
             .toList(),
         'failure_code': _failureCode,
-        'restored_time': _restoredTime?.toIso8601String(),
+        'restored_time': _restoredTime?.toUtc().toIso8601String(),
       };
 
   /// Save Progress: saves the text fields once, then uploads any pending
