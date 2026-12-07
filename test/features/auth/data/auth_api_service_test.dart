@@ -52,7 +52,7 @@ void main() {
       expect(tokens.refreshToken, 'jwt_refresh');
     });
 
-    Future<void> Function() _loginFailing(int status, Object data) => () {
+    Future<void> Function() loginFailing(int status, Object data) => () {
           when(
             () => mockDio.post<Map<String, dynamic>>(
               '/api/v1/auth/login/',
@@ -71,7 +71,7 @@ void main() {
 
     test('login maps list-shaped detail "Invalid credentials" to InvalidCredentialsException', () async {
       await expectLater(
-        _loginFailing(400, {'detail': ['Invalid credentials']})(),
+        loginFailing(400, {'detail': ['Invalid credentials']})(),
         throwsA(isA<InvalidCredentialsException>()
             .having((e) => e.message, 'message', 'Invalid credentials')),
       );
@@ -79,7 +79,7 @@ void main() {
 
     test('login lockout HTTP 429 maps to RateLimitExceededException with a clear message', () async {
       await expectLater(
-        _loginFailing(429, {'detail': 'Too many failed login attempts. Please try again later.'})(),
+        loginFailing(429, {'detail': 'Too many failed login attempts. Please try again later.'})(),
         throwsA(isA<RateLimitExceededException>()),
       );
     });
