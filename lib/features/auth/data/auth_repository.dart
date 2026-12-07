@@ -193,6 +193,10 @@ class AuthRepository implements IAuthRepository {
     } on InvalidCredentialsException {
       if (gen == _opGeneration) await expireSession();
       return null;
+    } on AuthException catch (e) {
+      // Proxy/backend down (5xx): same as no network, not a bad credential.
+      if (e.code == 'SERVICE_UNAVAILABLE') return _restoreOfflineSession(gen);
+      return null;
     } catch (_) {
       return null;
     }

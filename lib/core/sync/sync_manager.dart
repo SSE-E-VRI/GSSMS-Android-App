@@ -413,10 +413,18 @@ class SyncManager extends Notifier<SyncState> {
                     errStr.contains('network is unreachable');
 
             final statusCode = dioErr.response?.statusCode;
-            final isTransient = _isTransientHttp(statusCode);
+            // A 401 means the token refresh did not complete (often a flaky
+            // network), not that the work is invalid: keep the command
+            // PENDING and pause; session-expiry handling decides the rest.
+            final isAuthPending = statusCode == 401;
+            final isTransient = _isTransientHttp(statusCode) || isAuthPending;
             if (isNetwork || isTransient) {
               hitConnectivity = true;
-              final reason = isNetwork ? 'Network offline.' : 'Server busy.';
+              final reason = isNetwork
+                  ? 'Network offline.'
+                  : isAuthPending
+                      ? 'Sign-in refresh pending.'
+                      : 'Server busy.';
               // Keep command in pending state and pause outbox draining.
               // Cap retries so an always-offline queue cannot grow its
               // retryCount unboundedly; after the cap it parks as FAILED

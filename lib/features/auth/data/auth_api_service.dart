@@ -342,7 +342,7 @@ class AuthApiService {
       if (code == 'EMAIL_DELIVERY_FAILED') {
         return AuthException(detail, code: 'EMAIL_DELIVERY_FAILED');
       }
-      if (statusCode == 502) {
+      if (statusCode != null && statusCode >= 500) {
         return const AuthException(
           'The service is temporarily unavailable. Please try again.',
           code: 'SERVICE_UNAVAILABLE',

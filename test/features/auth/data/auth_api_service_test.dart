@@ -319,6 +319,23 @@ void main() {
         );
       });
 
+      for (final status in [500, 503, 504]) {
+        test('$status maps to SERVICE_UNAVAILABLE so startup can go offline',
+            () async {
+          await expectLoginThrows(
+            const AuthException(
+              'The service is temporarily unavailable. Please try again.',
+              code: 'SERVICE_UNAVAILABLE',
+            ),
+            Response(
+              requestOptions: RequestOptions(path: '/api/v1/auth/login/'),
+              statusCode: status,
+              data: {'detail': 'upstream error'},
+            ),
+          );
+        });
+      }
+
       test('plain 502 no longer misreports as EMAIL_DELIVERY_FAILED', () async {
         await expectLoginThrows(
           const AuthException(
