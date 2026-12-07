@@ -370,6 +370,18 @@ class AuthController extends Notifier<AuthState> {
     );
   }
 
+  /// Retry the credential cleanup after a session expiry whose cleanup only
+  /// partly succeeded. Keeps the offline outbox (unlike [logout]).
+  Future<void> retrySessionSignOut() async {
+    var cleared = true;
+    try {
+      await _repository.expireSession();
+    } catch (_) {
+      cleared = false;
+    }
+    await handleSessionExpired(null, cleared);
+  }
+
   /// Update profile picture in current session
   void updateSessionProfilePicture(String? newUrl) {
     if (state is Authenticated) {
