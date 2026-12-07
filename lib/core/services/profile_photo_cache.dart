@@ -251,6 +251,21 @@ class ProfilePhotoCache {
     return null;
   }
 
+  /// Delete every cached profile photo (all users). Used on sign-out so a
+  /// shared device keeps no other user's avatar at rest.
+  Future<void> clearAll() async {
+    try {
+      final dir = await _getDirectory();
+      for (final entity in dir.listSync(recursive: false).toList()) {
+        try {
+          entity.deleteSync(recursive: true);
+        } catch (_) {}
+      }
+    } catch (e) {
+      debugPrint('ProfilePhotoCache: error clearing photo cache: $e');
+    }
+  }
+
   /// Resolve absolute URL against [baseUrl] if relative.
   String resolveUrl(String url) {
     if (url.startsWith('http://') || url.startsWith('https://')) {
