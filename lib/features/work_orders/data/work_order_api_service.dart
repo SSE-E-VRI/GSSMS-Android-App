@@ -531,6 +531,7 @@ class WorkOrderApiService {
     double? longitude,
     double? locationAccuracyM,
     DateTime? locationRecordedAt,
+    String? clientUuid,
     String? idempotencyKey,
   }) async {
     final file = File(imagePath);
@@ -550,6 +551,10 @@ class WorkOrderApiService {
     final filename = imagePath.split(Platform.pathSeparator).last;
     final form = FormData.fromMap({
       'kind': kind.toUpperCase(),
+      // The server dedups on (line, client_uuid): a replay after a lost
+      // response returns the existing row (200) instead of a duplicate.
+      if (clientUuid != null && clientUuid.isNotEmpty)
+        'client_uuid': clientUuid,
       if (source != null) 'source': source.toUpperCase(),
       // ME-04: only a camera capture-flow time; never invented for gallery.
       if (isCamera && capturedAt != null)

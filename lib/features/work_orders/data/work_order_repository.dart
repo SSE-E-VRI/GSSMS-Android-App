@@ -1075,6 +1075,9 @@ class WorkOrderRepository implements IWorkOrderRepository {
   }) async {
     final idempotencyKey =
         'line_att_${recordId}_${lineId}_${DateTime.now().millisecondsSinceEpoch}';
+    // Generated once per upload; persisted in the outbox payload and resent
+    // on every replay so the server can dedupe a lost-response retry.
+    final clientUuid = generateClientUuid();
     // Capture the provenance ONCE, here. The outbox payload is frozen with
     // these exact values, so an offline retry never re-derives source,
     // captured_at or a replacement GPS fix (audit §9.2 ME-02/ME-04).
@@ -1091,6 +1094,7 @@ class WorkOrderRepository implements IWorkOrderRepository {
         longitude: longitude,
         locationAccuracyM: locationAccuracyM,
         locationRecordedAt: locationRecordedAt,
+        clientUuid: clientUuid,
         idempotencyKey: idempotencyKey,
       );
       return LineAttachment.fromJson(data);
@@ -1113,6 +1117,7 @@ class WorkOrderRepository implements IWorkOrderRepository {
             'line_id': lineId,
             'kind': kind,
             'file_path': imagePath,
+            'client_uuid': clientUuid,
             // Frozen provenance — replayed verbatim by SyncManager.
             'source': resolvedSource,
             if (capturedAt != null) 'captured_at': capturedAt.toUtc().toIso8601String(),
