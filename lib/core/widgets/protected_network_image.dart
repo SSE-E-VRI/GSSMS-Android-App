@@ -2,10 +2,12 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gssms_mobile/core/config/app_config.dart';
+import 'package:gssms_mobile/core/network/dio_client.dart';
 import 'package:gssms_mobile/features/auth/domain/rbac.dart';
 import 'package:gssms_mobile/features/auth/presentation/controllers/auth_controller.dart';
 
@@ -51,9 +53,14 @@ Uri? trustedMediaUri(String value, AppConfig config) {
 /// to subdomains. Cache identity includes the session token to isolate users.
 @immutable
 class ProtectedMediaImage extends ImageProvider<ProtectedMediaImage> {
-  const ProtectedMediaImage(this.uri, this.token);
+  const ProtectedMediaImage(this.uri, this.token, {this.dio});
   final Uri uri;
   final String? token;
+
+  /// When supplied (the app's authenticated, SPKI-pinned client), bytes are
+  /// fetched through it instead of a raw [HttpClient], so certificate pinning
+  /// applies to requests that carry the bearer token. Not part of identity.
+  final Dio? dio;
   @override
   Future<ProtectedMediaImage> obtainKey(ImageConfiguration configuration) =>
       SynchronousFuture(this);
@@ -67,6 +74,8 @@ class ProtectedMediaImage extends ImageProvider<ProtectedMediaImage> {
 
   @visibleForTesting
   Future<Uint8List> loadBytes() async {
+    final viaDio = dio;
+    if (viaDio != null) return _loadViaDio(viaDio);
     final client = HttpClient()
       ..connectionTimeout = const Duration(seconds: 15);
     try {
@@ -98,6 +107,29 @@ class ProtectedMediaImage extends ImageProvider<ProtectedMediaImage> {
       rethrow;
     } finally {
       client.close(force: true);
+    }
+  }
+
+  Future<Uint8List> _loadViaDio(Dio client) async {
+    const limit = 30 * 1024 * 1024;
+    try {
+      final response = await client.getUri<List<int>>(
+        uri,
+        options: Options(
+          responseType: ResponseType.bytes,
+          followRedirects: false,
+          validateStatus: (code) => code == HttpStatus.ok,
+          receiveTimeout: const Duration(seconds: 15),
+        ),
+      );
+      final data = response.data;
+      if (data == null || data.length > limit) {
+        throw const HttpException('Photo unavailable');
+      }
+      return data is Uint8List ? data : Uint8List.fromList(data);
+    } catch (_) {
+      scheduleMicrotask(() => PaintingBinding.instance.imageCache.evict(this));
+      rethrow;
     }
   }
 
@@ -137,7 +169,10 @@ class ProtectedNetworkImage extends ConsumerWidget {
         sessionFromAuth(ref.watch(authControllerProvider))?.accessToken;
     return Image(
         image: ResizeImage.resizeIfNeeded(
-            cacheWidth, null, ProtectedMediaImage(uri, token)),
+            cacheWidth,
+            null,
+            ProtectedMediaImage(uri, token,
+                dio: ref.watch(authenticatedDioProvider))),
         fit: fit,
         errorBuilder: errorBuilder,
         loadingBuilder: loadingBuilder);
