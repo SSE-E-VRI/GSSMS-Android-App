@@ -275,11 +275,10 @@ void main() {
           newPassword: 'NewPass456!',
         ),
       ).called(1);
-      verifyNever(() => mockRepo.changePassword(any()));
       expect(find.text('Password changed successfully.'), findsOneWidget);
     });
 
-    testWidgets('departmental user (cs=false) keeps PATCH users/{id}/ via changePassword',
+    testWidgets('departmental user (cs=false) also uses POST auth/change-password/ with the current password',
         (tester) async {
       const deptSession = UserSession(
         accessToken: 'tok_1',
@@ -291,7 +290,10 @@ void main() {
         isContractStaff: false,
       );
       when(() => mockRepo.currentSession).thenReturn(deptSession);
-      when(() => mockRepo.changePassword('NewPass456!')).thenAnswer((_) async {});
+      when(() => mockRepo.changeOwnPassword(
+            currentPassword: 'OldPass123!',
+            newPassword: 'NewPass456!',
+          )).thenAnswer((_) async => deptSession);
 
       await tester.pumpWidget(
         ProviderScope(
@@ -306,8 +308,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(
-          find.byKey(const Key('profile_current_password_field')), findsNothing);
+      await tester.enterText(
+          find.byKey(const Key('profile_current_password_field')), 'OldPass123!');
       await tester.enterText(
           find.byKey(const Key('profile_new_password_field')), 'NewPass456!');
       await tester.enterText(
@@ -317,13 +319,12 @@ void main() {
       await tester.tap(find.byKey(const Key('profile_update_password_button')));
       await tester.pumpAndSettle();
 
-      verify(() => mockRepo.changePassword('NewPass456!')).called(1);
-      verifyNever(
+      verify(
         () => mockRepo.changeOwnPassword(
-          currentPassword: any(named: 'currentPassword'),
-          newPassword: any(named: 'newPassword'),
+          currentPassword: 'OldPass123!',
+          newPassword: 'NewPass456!',
         ),
-      );
+      ).called(1);
       expect(find.text('Password changed successfully.'), findsOneWidget);
     });
   });

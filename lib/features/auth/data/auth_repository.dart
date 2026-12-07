@@ -51,7 +51,6 @@ abstract class IAuthRepository {
     required String designation,
   });
   Future<UserProfile> updateUserPhoto(String? filePath);
-  Future<void> changePassword(String newPassword);
   Future<UserSession> changeOwnPassword({
     required String currentPassword,
     required String newPassword,
@@ -420,11 +419,6 @@ class AuthRepository implements IAuthRepository {
       );
     }
     return UserProfile.fromJson(data);
-  }
-
-  @override
-  Future<void> changePassword(String newPassword) async {
-    await _apiService.updateUser(_requireUserId(), {'password': newPassword});
   }
 
   @override

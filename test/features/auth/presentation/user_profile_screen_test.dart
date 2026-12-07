@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gssms_mobile/core/services/profile_photo_cache.dart';
 import 'package:gssms_mobile/features/auth/data/auth_repository.dart';
 import 'package:gssms_mobile/features/auth/domain/models/user_profile.dart';
+import 'package:gssms_mobile/features/auth/domain/models/user_session.dart';
+import 'package:gssms_mobile/features/auth/domain/models/auth_role.dart';
 import 'package:gssms_mobile/features/auth/presentation/controllers/auth_controller.dart';
 import 'package:gssms_mobile/features/auth/presentation/screens/user_profile_screen.dart';
 import 'package:mocktail/mocktail.dart';
@@ -23,6 +25,15 @@ void main() {
     email: 'srdee@example.com',
     phoneNumber: '9990001111',
     designation: 'SrDEE',
+  );
+
+  const session = UserSession(
+    accessToken: 'tok',
+    username: 'srdee',
+    userId: 7,
+    primaryRole: AuthRole.maintenanceStaff,
+    roles: [AuthRole.maintenanceStaff],
+    permissions: [],
   );
 
   setUp(() {
@@ -105,6 +116,7 @@ void main() {
     await tester.pumpWidget(wrap(const UserProfileScreen()));
     await tester.pumpAndSettle();
 
+    await tester.enterText(find.byKey(const Key('profile_current_password_field')), 'old1');
     await tester.enterText(find.byKey(const Key('profile_new_password_field')), 'secret1');
     await tester.enterText(find.byKey(const Key('profile_confirm_password_field')), 'secret2');
     await tester.ensureVisible(find.byKey(const Key('profile_update_password_button')));
@@ -112,22 +124,28 @@ void main() {
     await tester.pump();
 
     expect(find.text('New passwords do not match.'), findsOneWidget);
-    verifyNever(() => mockRepository.changePassword(any()));
+    verifyNever(() => mockRepository.changeOwnPassword(
+        currentPassword: any(named: 'currentPassword'),
+        newPassword: any(named: 'newPassword')));
   });
 
-  testWidgets('Update Password sends new password when confirmation matches', (tester) async {
-    when(() => mockRepository.changePassword(any())).thenAnswer((_) async {});
+  testWidgets('Update Password uses change-password with the current password', (tester) async {
+    when(() => mockRepository.changeOwnPassword(
+        currentPassword: any(named: 'currentPassword'),
+        newPassword: any(named: 'newPassword'))).thenAnswer((_) async => session);
 
     await tester.pumpWidget(wrap(const UserProfileScreen()));
     await tester.pumpAndSettle();
 
+    await tester.enterText(find.byKey(const Key('profile_current_password_field')), 'old1');
     await tester.enterText(find.byKey(const Key('profile_new_password_field')), 'secret1');
     await tester.enterText(find.byKey(const Key('profile_confirm_password_field')), 'secret1');
     await tester.ensureVisible(find.byKey(const Key('profile_update_password_button')));
     await tester.tap(find.byKey(const Key('profile_update_password_button')));
     await tester.pumpAndSettle();
 
-    verify(() => mockRepository.changePassword('secret1')).called(1);
+    verify(() => mockRepository.changeOwnPassword(
+        currentPassword: 'old1', newPassword: 'secret1')).called(1);
     expect(find.text('Password changed successfully.'), findsOneWidget);
   });
 

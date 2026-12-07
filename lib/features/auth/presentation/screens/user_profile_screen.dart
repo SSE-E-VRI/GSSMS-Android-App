@@ -295,14 +295,11 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
     }
   }
 
-  bool get _isContractStaff =>
-      _repo.currentSession?.isContractStaff ?? false;
-
   Future<void> _updatePassword() async {
     final current = _currentPasswordController.text;
     final next = _newPasswordController.text;
     final confirm = _confirmPasswordController.text;
-    if (_isContractStaff && current.isEmpty) {
+    if (current.isEmpty) {
       setState(() {
         _banner = 'Enter your current password.';
         _bannerError = true;
@@ -329,14 +326,12 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
       _banner = null;
     });
     try {
-      if (_isContractStaff) {
-        await _repo.changeOwnPassword(
-          currentPassword: current,
-          newPassword: next,
-        );
-      } else {
-        await _repo.changePassword(next);
-      }
+      // The server ignores `password` in a self PATCH; every user changes
+      // their own password through POST auth/change-password/.
+      await _repo.changeOwnPassword(
+        currentPassword: current,
+        newPassword: next,
+      );
       if (!mounted) return;
       _currentPasswordController.clear();
       _newPasswordController.clear();
@@ -536,18 +531,16 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
                             ),
                           ),
                           const SizedBox(height: 12),
-                          if (_isContractStaff) ...[
-                            _labeledField(
-                              label: 'Current Password',
-                              child: TextField(
-                                key: const Key('profile_current_password_field'),
-                                controller: _currentPasswordController,
-                                obscureText: true,
-                                decoration: _inputDecoration(),
-                              ),
+                          _labeledField(
+                            label: 'Current Password',
+                            child: TextField(
+                              key: const Key('profile_current_password_field'),
+                              controller: _currentPasswordController,
+                              obscureText: true,
+                              decoration: _inputDecoration(),
                             ),
-                            const SizedBox(height: 12),
-                          ],
+                          ),
+                          const SizedBox(height: 12),
                           _labeledField(
                             label: 'New Password',
                             child: TextField(
