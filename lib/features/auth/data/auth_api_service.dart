@@ -314,7 +314,15 @@ class AuthApiService {
           lowerDetail.contains('invalid otp')) {
         return InvalidOtpException(detail, attemptsRemaining);
       }
-      if (code == 'RATE_LIMIT_EXCEEDED' || (statusCode == 429 && lowerDetail.contains('wait'))) {
+      if (code == 'TOTP_REQUIRED') {
+        return const AuthException(
+          'This account uses an authenticator app. Sign in with your password and 2FA code instead.',
+          code: 'TOTP_REQUIRED',
+        );
+      }
+      // Any remaining 429 (login lockout, OTP request/verify caps) is a rate
+      // limit, never a generic server error.
+      if (code == 'RATE_LIMIT_EXCEEDED' || statusCode == 429) {
         return RateLimitExceededException(detail);
       }
       // Map EMAIL_DELIVERY_FAILED only when the server says so — a bare 502

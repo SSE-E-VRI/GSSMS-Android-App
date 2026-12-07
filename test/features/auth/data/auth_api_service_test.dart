@@ -52,6 +52,60 @@ void main() {
       expect(tokens.refreshToken, 'jwt_refresh');
     });
 
+    Future<void> Function() _loginFailing(int status, Object data) => () {
+          when(
+            () => mockDio.post<Map<String, dynamic>>(
+              '/api/v1/auth/login/',
+              data: {'username': 'u', 'password': 'p'},
+            ),
+          ).thenThrow(DioException(
+            requestOptions: RequestOptions(path: '/api/v1/auth/login/'),
+            response: Response(
+              requestOptions: RequestOptions(path: '/api/v1/auth/login/'),
+              statusCode: status,
+              data: data,
+            ),
+          ));
+          return apiService.login(username: 'u', password: 'p');
+        };
+
+    test('login maps list-shaped detail "Invalid credentials" to InvalidCredentialsException', () async {
+      await expectLater(
+        _loginFailing(400, {'detail': ['Invalid credentials']})(),
+        throwsA(isA<InvalidCredentialsException>()
+            .having((e) => e.message, 'message', 'Invalid credentials')),
+      );
+    });
+
+    test('login lockout HTTP 429 maps to RateLimitExceededException with a clear message', () async {
+      await expectLater(
+        _loginFailing(429, {'detail': 'Too many failed login attempts. Please try again later.'})(),
+        throwsA(isA<RateLimitExceededException>()),
+      );
+    });
+
+    test('OTP login TOTP_REQUIRED maps to a clear message, not a generic error', () async {
+      when(
+        () => mockDio.post<Map<String, dynamic>>(
+          '/api/v1/auth/otp/login/',
+          data: {'email': 'a@b.com', 'otp_code': '123456', 'purpose': 'LOGIN'},
+        ),
+      ).thenThrow(DioException(
+        requestOptions: RequestOptions(path: '/api/v1/auth/otp/login/'),
+        response: Response(
+          requestOptions: RequestOptions(path: '/api/v1/auth/otp/login/'),
+          statusCode: 400,
+          data: {'error': 'A TOTP code is required for this account.', 'code': 'TOTP_REQUIRED'},
+        ),
+      ));
+      await expectLater(
+        apiService.loginWithOtp(email: 'a@b.com', otp: '123456'),
+        throwsA(isA<AuthException>()
+            .having((e) => e.code, 'code', 'TOTP_REQUIRED')
+            .having((e) => e.message, 'message', contains('authenticator'))),
+      );
+    });
+
     test('login throws InvalidCredentialsException on 400 invalid password', () async {
       when(
         () => mockDio.post<Map<String, dynamic>>(
