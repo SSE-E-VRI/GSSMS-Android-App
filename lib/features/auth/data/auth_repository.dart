@@ -285,6 +285,10 @@ class AuthRepository implements IAuthRepository {
     } on ContractExpiredException {
       if (gen == _opGeneration) await expireSession();
       rethrow;
+    } on SessionRevokedException {
+      // Let the caller (AuthInterceptor) show the revocation notice.
+      if (gen == _opGeneration) await expireSession();
+      rethrow;
     } on UnauthorizedException {
       if (gen == _opGeneration) await expireSession();
       return null;

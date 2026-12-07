@@ -336,6 +336,18 @@ void main() {
         });
       }
 
+      test('401 SESSION_REVOKED maps to SessionRevokedException (MOB-14)',
+          () async {
+        await expectLoginThrows(
+          const SessionRevokedException(),
+          Response(
+            requestOptions: RequestOptions(path: '/api/v1/auth/login/'),
+            statusCode: 401,
+            data: {'code': 'SESSION_REVOKED', 'detail': 'Session revoked'},
+          ),
+        );
+      });
+
       test('plain 502 no longer misreports as EMAIL_DELIVERY_FAILED', () async {
         await expectLoginThrows(
           const AuthException(

@@ -300,6 +300,9 @@ class AuthApiService {
       if (code == '2FA_REQUIRED' || detail == '2FA_REQUIRED') {
         return const TwoFactorRequiredException();
       }
+      if (code == 'SESSION_REVOKED') {
+        return const SessionRevokedException();
+      }
       final lowerDetail = detail.toLowerCase();
       if (code == 'OTP_LOCKED_OUT' ||
           (statusCode == 429 && lowerDetail.contains('locked out'))) {
