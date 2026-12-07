@@ -147,28 +147,6 @@ class AuthApiService {
     }
   }
 
-  Future<AuthTokens> validateTotp({required String username, required String password, required String code}) async {
-    try {
-      final response = await _dio.post<Map<String, dynamic>>(
-        '/api/v1/auth/totp/validate/',
-        data: {'username': username.trim(), 'password': password, 'code': code.trim()},
-      );
-      final data = response.data;
-      if (data == null || data['access'] == null) throw const AuthException('Invalid TOTP validate response');
-      final access = data['access'];
-      if (access is! String || access.isEmpty) {
-        throw const AuthException('Invalid access token in TOTP response');
-      }
-      final refresh = data['refresh'];
-      return AuthTokens(accessToken: access, refreshToken: refresh is String ? refresh : null);
-    } on DioException catch (e) {
-      throw _parseDioError(e);
-    } catch (e) {
-      if (e is AuthException) rethrow;
-      throw AuthException('Invalid TOTP response: $e');
-    }
-  }
-
   /// GET /api/v1/users/{id}/ — same payload the web profile screen loads.
   Future<Map<String, dynamic>> getUser(int userId) async {
     try {
