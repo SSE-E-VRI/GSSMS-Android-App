@@ -60,7 +60,10 @@ final authRepositoryProvider = Provider<IAuthRepository>((ref) {
     },
   );
 
-  apiService = AuthApiService(dio);
+  apiService = AuthApiService(
+    dio,
+    refreshDio: DioClient.createRefreshClient(config: config),
+  );
   repository = AuthRepository(
     apiService: apiService,
     secureStorage: storage,

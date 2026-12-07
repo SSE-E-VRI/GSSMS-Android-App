@@ -5,9 +5,12 @@ import '../domain/models/auth_tokens.dart';
 
 /// Service responsible for raw HTTP calls to the Django backend authentication endpoints.
 class AuthApiService {
-  const AuthApiService(this._dio);
+  const AuthApiService(this._dio, {Dio? refreshDio}) : _refreshDio = refreshDio;
 
   final Dio _dio;
+
+  /// Interceptor-free client for /auth/refresh/ (falls back to [_dio]).
+  final Dio? _refreshDio;
 
   /// Call POST /api/v1/auth/login/
   Future<AuthTokens> login({
@@ -267,7 +270,7 @@ class AuthApiService {
   /// Call POST /api/v1/auth/refresh/
   Future<AuthTokens> refreshToken(String refreshToken) async {
     try {
-      final response = await _dio.post<Map<String, dynamic>>(
+      final response = await (_refreshDio ?? _dio).post<Map<String, dynamic>>(
         '/api/v1/auth/refresh/',
         data: {'refresh': refreshToken},
       );
