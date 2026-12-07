@@ -47,7 +47,6 @@ abstract class IAuthRepository {
 
   Future<UserProfile> getProfile();
   Future<UserProfile> updateProfile({
-    required String email,
     required String phoneNumber,
     required String designation,
   });
@@ -390,12 +389,11 @@ class AuthRepository implements IAuthRepository {
 
   @override
   Future<UserProfile> updateProfile({
-    required String email,
     required String phoneNumber,
     required String designation,
   }) async {
+    // Email is admin-managed: the server ignores it in a self PATCH.
     final data = await _apiService.updateUser(_requireUserId(), {
-      'email': email,
       'phone_number': phoneNumber,
       'designation': designation,
     });
@@ -403,7 +401,7 @@ class AuthRepository implements IAuthRepository {
       return UserProfile(
         id: _requireUserId(),
         username: _currentSession?.username ?? '',
-        email: email,
+        email: (await getProfile()).email,
         phoneNumber: phoneNumber,
         designation: designation,
       );

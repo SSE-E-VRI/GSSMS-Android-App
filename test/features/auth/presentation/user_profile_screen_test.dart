@@ -73,10 +73,9 @@ void main() {
     expect(find.text('SrDEE'), findsOneWidget);
   });
 
-  testWidgets('Save Changes PATCHes email, phone_number and designation', (tester) async {
+  testWidgets('Save Changes PATCHes phone_number and designation; email is read-only', (tester) async {
     when(
       () => mockRepository.updateProfile(
-        email: any(named: 'email'),
         phoneNumber: any(named: 'phoneNumber'),
         designation: any(named: 'designation'),
       ),
@@ -85,7 +84,8 @@ void main() {
     await tester.pumpWidget(wrap(const UserProfileScreen()));
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.byKey(const Key('profile_email_field')), 'new@example.com');
+    final emailField = tester.widget<TextField>(find.byKey(const Key('profile_email_field')));
+    expect(emailField.readOnly, isTrue);
     await tester.enterText(find.byKey(const Key('profile_phone_field')), '123');
     await tester.enterText(find.byKey(const Key('profile_designation_field')), 'DEN');
     await tester.ensureVisible(find.byKey(const Key('profile_save_changes_button')));
@@ -94,7 +94,6 @@ void main() {
 
     verify(
       () => mockRepository.updateProfile(
-        email: 'new@example.com',
         phoneNumber: '123',
         designation: 'DEN',
       ),

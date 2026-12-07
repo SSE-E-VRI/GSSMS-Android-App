@@ -268,7 +268,6 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
     });
     try {
       final updated = await _repo.updateProfile(
-        email: _emailController.text.trim(),
         phoneNumber: _phoneController.text.trim(),
         designation: _designationController.text.trim(),
       );
@@ -471,6 +470,7 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
                               child: TextField(
                                 key: const Key('profile_email_field'),
                                 controller: _emailController,
+                                readOnly: true,
                                 keyboardType: TextInputType.emailAddress,
                                 decoration: _inputDecoration(),
                               ),
