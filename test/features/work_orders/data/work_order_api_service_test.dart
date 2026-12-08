@@ -33,6 +33,7 @@ ResponseBody _json(dynamic data, int statusCode) {
 }
 
 void main() {
+  deviceCompletedAtTests();
   group('WorkOrderApiService REST Contract Tests', () {
     late Dio dio;
     late WorkOrderApiService apiService;
@@ -499,4 +500,38 @@ void main() {
     });
   });
 
+}
+
+void deviceCompletedAtTests() {
+  group('device_completed_at / UTC timestamps (MOB-04, MOB-15)', () {
+    late Dio dio;
+    late WorkOrderApiService apiService;
+    setUp(() {
+      dio = Dio(BaseOptions(baseUrl: 'https://gssms.share.zrok.io'));
+      apiService = WorkOrderApiService(dio);
+    });
+
+    test('changeStatus sends device_completed_at as UTC', () async {
+      dio.httpClientAdapter = MockAdapter((options) async {
+        final data = options.data as Map<String, dynamic>;
+        expect(data['device_completed_at'], '2026-12-01T04:30:00.000Z');
+        return _json({'id': 1, 'status': 'TECH_COMPLETED', 'type': 'PREVENTIVE'}, 200);
+      });
+      await apiService.changeStatus(1,
+          status: 'TECH_COMPLETED',
+          deviceCompletedAt: DateTime.utc(2026, 12, 1, 4, 30));
+    });
+
+    test('completeRecord sends device_completed_at as UTC', () async {
+      dio.httpClientAdapter = MockAdapter((options) async {
+        final data = options.data as Map<String, dynamic>;
+        expect(data['device_completed_at'], '2026-12-01T04:30:00.000Z');
+        return _json({}, 200);
+      });
+      await apiService.completeRecord(1,
+          technicianName: 'T',
+          remarks: 'long enough remarks',
+          deviceCompletedAt: DateTime.utc(2026, 12, 1, 4, 30));
+    });
+  });
 }

@@ -60,7 +60,10 @@ final authRepositoryProvider = Provider<IAuthRepository>((ref) {
     },
   );
 
-  apiService = AuthApiService(dio);
+  apiService = AuthApiService(
+    dio,
+    refreshDio: DioClient.createRefreshClient(config: config),
+  );
   repository = AuthRepository(
     apiService: apiService,
     secureStorage: storage,
@@ -365,6 +368,18 @@ class AuthController extends Notifier<AuthState> {
           ? (code ?? 'SESSION_EXPIRED')
           : 'SIGN_OUT_FAILED',
     );
+  }
+
+  /// Retry the credential cleanup after a session expiry whose cleanup only
+  /// partly succeeded. Keeps the offline outbox (unlike [logout]).
+  Future<void> retrySessionSignOut() async {
+    var cleared = true;
+    try {
+      await _repository.expireSession();
+    } catch (_) {
+      cleared = false;
+    }
+    await handleSessionExpired(null, cleared);
   }
 
   /// Update profile picture in current session

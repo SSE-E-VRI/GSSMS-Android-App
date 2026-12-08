@@ -40,6 +40,32 @@ const int _kMaxPointPhotos = 5;
 /// creation (JW-001/JW-002), post-JW2 breakdown escalation, and explicit
 /// close. Owner decision 2026-10-02: legacy point-less inspections are NOT
 /// converted (held/cancelled via Job Works) — no conversion path by design.
+/// Roles the server allows to disposition inspection points and create Job
+/// Works from them: SUPER_ADMIN, or a depot converter role (DEPOT_INCHARGE /
+/// DEPOT_USER) acting in the inspection's own depot.
+@visibleForTesting
+bool canOperateInspectionPoints(UserSession? session, Inspection inspection) {
+  if (session == null) return false;
+  if (session.roles.contains(AuthRole.superAdmin)) return true;
+  final converter = session.roles.any(
+      {AuthRole.depotIncharge, AuthRole.depotUser}.contains);
+  final depot = session.depotId;
+  return converter &&
+      depot != null &&
+      inspection.depotId != null &&
+      depot == inspection.depotId;
+}
+
+/// Roles the server allows to escalate an inspection point to a Work Order.
+@visibleForTesting
+bool canEscalateInspectionPoint(UserSession? session) =>
+    session != null &&
+    session.roles.any({
+      AuthRole.depotIncharge,
+      AuthRole.divAdmin,
+      AuthRole.superAdmin,
+    }.contains);
+
 class InspectionDetailScreen extends ConsumerStatefulWidget {
   const InspectionDetailScreen({super.key, required this.inspection});
 
@@ -99,6 +125,12 @@ class _InspectionDetailScreenState
   bool _canEdit(UserSession? session) =>
       sessionAllows(session, 'inspections.view') &&
       sessionAllows(session, 'inspections.edit');
+
+  /// Mirrors the server's operator gate for point disposition and Job Work
+  /// creation (`has_converter_role` + own depot, or SUPER_ADMIN). Other
+  /// roles would only see buttons the server answers with 403.
+  bool _canOperatePoints(UserSession? session) =>
+      canOperateInspectionPoints(session, _inspection);
 
   /// Legacy conversion gate (owner decision 2026-10-02): legacy point-less
   /// inspections are NOT converted (held/cancelled via Job Works), so the
@@ -827,10 +859,15 @@ class _InspectionDetailScreenState
     ].whereType<String>().join(' ');
 
     final canEdit = _canEdit(session);
+    final canOperate = canEdit && _canOperatePoints(session);
+    final canEscalate = canEdit && canEscalateInspectionPoint(session);
     final points = inspection.points;
-    final eligibleJw1 = points
-        .where((p) => p.isEligibleForJw1(inspectionClosed: inspection.isClosed))
-        .toList();
+    final eligibleJw1 = !canOperate
+        ? <InspectionPoint>[]
+        : points
+            .where((p) =>
+                p.isEligibleForJw1(inspectionClosed: inspection.isClosed))
+            .toList();
     final closeReason = _closeBlockReason;
     final showClose = _canClose(session);
 
@@ -967,16 +1004,16 @@ class _InspectionDetailScreenState
                               }
                             })
                         : null,
-                    onResolve: canEdit &&
+                    onResolve: canOperate &&
                             point.dispositionStatus ==
                                 PointDispositionStatus.assigned
                         ? () => _resolveDialog(point)
                         : null,
-                    onDispose: canEdit &&
+                    onDispose: canOperate &&
                             !point.dispositionStatus.isTerminal
                         ? () => _disposeDialog(point)
                         : null,
-                    onUnresolved: canEdit &&
+                    onUnresolved: canOperate &&
                             point.dispositionStatus ==
                                 PointDispositionStatus.assigned
                         ? () => _unresolvedDialog(point)
@@ -987,13 +1024,13 @@ class _InspectionDetailScreenState
                                 PointDispositionStatus.unresolved
                         ? () => _approveJw2Dialog(point)
                         : null,
-                    onCreateJw2: canEdit &&
+                    onCreateJw2: canOperate &&
                             point.isEligibleForJw2(
                                 inspectionClosed: inspection.isClosed)
                         ? () => _createJwDialog(
                             points: [point], isJw2: true)
                         : null,
-                    onEscalate: canEdit &&
+                    onEscalate: canEscalate &&
                             point.isEligibleForEscalation(
                                 inspectionClosed: inspection.isClosed)
                         ? () => _escalateDialog(point)

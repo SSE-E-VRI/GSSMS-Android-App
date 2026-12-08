@@ -158,6 +158,36 @@ void main() {
     }
 
     test(
+      '2a. SESSION_REVOKED from the refresh call shows the revocation notice (MOB-14)',
+      () async {
+        String? capturedReason;
+        String? capturedCode;
+        final dio = Dio(BaseOptions(baseUrl: 'https://example.test'));
+        dio.httpClientAdapter = _StubAdapter(
+          (options) async => _jsonBody({'detail': 'expired'}, 401),
+        );
+        dio.interceptors.add(
+          AuthInterceptor(
+            dio: dio,
+            tokenProvider: () => 'tok_1',
+            refreshTokenHandler: () async => throw const SessionRevokedException(),
+            onSessionExpired: () async {},
+            onSessionInvalidated: (reason, code) async {
+              capturedReason = reason;
+              capturedCode = code;
+            },
+          ),
+        );
+        await expectLater(
+          dio.get('/api/v1/staff-workorders/'),
+          throwsA(isA<DioException>()),
+        );
+        expect(capturedReason, 'Your session has been revoked. Please sign in again.');
+        expect(capturedCode, 'SESSION_REVOKED');
+      },
+    );
+
+    test(
       '2b. refresh 401 without code key (D108 no_active_account) invalidates session with notice',
       () async {
         String? capturedReason;

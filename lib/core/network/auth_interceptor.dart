@@ -286,6 +286,12 @@ class AuthInterceptor extends QueuedInterceptor {
         'CONTRACT_EXPIRED',
       );
       return handler.next(err);
+    } on SessionRevokedException {
+      await _invalidateSession(
+        'Your session has been revoked. Please sign in again.',
+        'SESSION_REVOKED',
+      );
+      return handler.next(err);
     } on AccountDisabledException {
       await _invalidateSession(
         'Your account has been deactivated. Please contact your administrator.',

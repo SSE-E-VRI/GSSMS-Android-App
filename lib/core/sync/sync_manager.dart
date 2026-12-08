@@ -13,6 +13,7 @@ import 'package:gssms_mobile/features/auth/presentation/controllers/auth_state.d
 import 'package:gssms_mobile/features/work_orders/data/evidence_service.dart';
 import 'package:gssms_mobile/features/work_orders/data/pending_execution_photo_store.dart';
 import 'package:gssms_mobile/features/work_orders/data/work_order_api_service.dart';
+import 'package:gssms_mobile/features/work_orders/domain/models/work_order.dart';
 import 'package:gssms_mobile/features/work_orders/presentation/controllers/work_order_controllers.dart';
 
 enum SyncConnectivityMode {
@@ -413,10 +414,18 @@ class SyncManager extends Notifier<SyncState> {
                     errStr.contains('network is unreachable');
 
             final statusCode = dioErr.response?.statusCode;
-            final isTransient = _isTransientHttp(statusCode);
+            // A 401 means the token refresh did not complete (often a flaky
+            // network), not that the work is invalid: keep the command
+            // PENDING and pause; session-expiry handling decides the rest.
+            final isAuthPending = statusCode == 401;
+            final isTransient = _isTransientHttp(statusCode) || isAuthPending;
             if (isNetwork || isTransient) {
               hitConnectivity = true;
-              final reason = isNetwork ? 'Network offline.' : 'Server busy.';
+              final reason = isNetwork
+                  ? 'Network offline.'
+                  : isAuthPending
+                      ? 'Sign-in refresh pending.'
+                      : 'Server busy.';
               // Keep command in pending state and pause outbox draining.
               // Cap retries so an always-offline queue cannot grow its
               // retryCount unboundedly; after the cap it parks as FAILED
@@ -448,6 +457,17 @@ class SyncManager extends Notifier<SyncState> {
                 Duration(seconds: backoffSeconds),
               );
               break;
+            }
+
+            // A replay of a transition whose first attempt actually landed
+            // gets a 4xx "invalid transition". If the server is already in
+            // the target state the work is done: retire the command.
+            if (statusCode != null &&
+                statusCode >= 400 &&
+                statusCode < 500 &&
+                await _transitionAlreadyApplied(cmd)) {
+              syncedKeys.add(cmd.idempotencyKey);
+              continue;
             }
 
             // lastError is shown to the user (per-photo sync badge), so it
@@ -561,7 +581,9 @@ class SyncManager extends Notifier<SyncState> {
   /// coverage) sat in the outbox until the user happened to create another
   /// mutation or tapped the sync strip. Only PENDING commands replay —
   /// FAILED/CONFLICT still wait for the user — and every command carries its
-  /// idempotency key, so an extra drain cannot duplicate a server mutation.
+  /// idempotency key. NOTE: the server honours that header only on asset
+  /// create; photo uploads dedupe on `client_uuid`, and a replayed transition
+  /// is recognised by comparing the server's current status.
   ///
   /// M6: while a connectivity failure has placed the manager in backoff,
   /// resume-triggered drains are skipped so repeated app resumes (commute,
@@ -681,6 +703,27 @@ class SyncManager extends Notifier<SyncState> {
     await _cacheService.cacheMaintenanceRecord(cached.copyWith(lines: updated));
   }
 
+  /// True when [cmd] is a status transition (or execution start) whose target
+  /// state the server already reports. Any lookup failure means "not sure",
+  /// so the caller keeps the normal failure handling.
+  Future<bool> _transitionAlreadyApplied(OutboxCommand cmd) async {
+    final String target;
+    if (cmd.type == OutboxCommandType.transitionStatus) {
+      target = (asJsonString(cmd.payload['status']) ?? '').toUpperCase();
+    } else if (cmd.type == OutboxCommandType.startExecution) {
+      target = WorkOrderStatus.inProgress.code;
+    } else {
+      return false;
+    }
+    if (target.isEmpty) return false;
+    try {
+      final wo = await _apiService.getWorkOrder(cmd.entityId);
+      return wo.status.code == target;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<void> _executeCommand(OutboxCommand cmd) async {
     // NOTE: evidence files are discarded by drainOutbox *after* the outbox
     // persist, never here — see drainOutbox. Discarding here would leave a
@@ -713,6 +756,8 @@ class SyncManager extends Notifier<SyncState> {
           remarks: asJsonString(cmd.payload['remarks']),
           checklist: checklist,
           evidence: evidence,
+          deviceCompletedAt: DateTime.tryParse(
+              asJsonString(cmd.payload['device_completed_at']) ?? ''),
           idempotencyKey: cmd.idempotencyKey,
         );
         break;
@@ -728,6 +773,8 @@ class SyncManager extends Notifier<SyncState> {
           technicianName: asJsonString(cmd.payload['technician_name']) ?? '',
           remarks: asJsonString(cmd.payload['remarks']) ?? '',
           supervisorName: asJsonString(cmd.payload['supervisor_name']),
+          deviceCompletedAt: DateTime.tryParse(
+              asJsonString(cmd.payload['device_completed_at']) ?? ''),
           idempotencyKey: cmd.idempotencyKey,
         );
         break;
@@ -782,6 +829,9 @@ class SyncManager extends Notifier<SyncState> {
           longitude: longitude,
           locationAccuracyM: accuracyM,
           locationRecordedAt: recordedAt,
+          // Stable across replays (persisted in the payload). Commands queued
+          // before this field existed carry none and replay without one.
+          clientUuid: asJsonString(cmd.payload['client_uuid']),
           idempotencyKey: cmd.idempotencyKey,
         );
         break;

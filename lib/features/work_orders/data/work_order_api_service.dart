@@ -366,6 +366,7 @@ class WorkOrderApiService {
     String? remarks,
     Map<String, dynamic>? checklist,
     List<int>? evidence,
+    DateTime? deviceCompletedAt,
     String? idempotencyKey,
   }) async {
     final payload = <String, dynamic>{'status': status};
@@ -375,6 +376,9 @@ class WorkOrderApiService {
     if (remarks != null && remarks.isNotEmpty) payload['remarks'] = remarks;
     if (checklist != null) payload['checklist'] = checklist;
     if (evidence != null) payload['evidence'] = evidence;
+    if (deviceCompletedAt != null) {
+      payload['device_completed_at'] = deviceCompletedAt.toUtc().toIso8601String();
+    }
 
     final response = await _dio.post(
       '$_workOrders/$workOrderId/change-status/',
@@ -488,6 +492,7 @@ class WorkOrderApiService {
     String technicianSignature = 'SIGNED_DIGITALLY',
     String? supervisorName,
     String? supervisorSignature,
+    DateTime? deviceCompletedAt,
     String? idempotencyKey,
   }) async {
     if (remarks.trim().length < 10) {
@@ -502,6 +507,8 @@ class WorkOrderApiService {
         if (supervisorName != null) 'supervisor_name': supervisorName,
         if (supervisorSignature != null)
           'supervisor_signature': supervisorSignature,
+        if (deviceCompletedAt != null)
+          'device_completed_at': deviceCompletedAt.toUtc().toIso8601String(),
       },
       options: _writeOptions(idempotencyKey),
     );
@@ -524,6 +531,7 @@ class WorkOrderApiService {
     double? longitude,
     double? locationAccuracyM,
     DateTime? locationRecordedAt,
+    String? clientUuid,
     String? idempotencyKey,
   }) async {
     final file = File(imagePath);
@@ -543,16 +551,20 @@ class WorkOrderApiService {
     final filename = imagePath.split(Platform.pathSeparator).last;
     final form = FormData.fromMap({
       'kind': kind.toUpperCase(),
+      // The server dedups on (line, client_uuid): a replay after a lost
+      // response returns the existing row (200) instead of a duplicate.
+      if (clientUuid != null && clientUuid.isNotEmpty)
+        'client_uuid': clientUuid,
       if (source != null) 'source': source.toUpperCase(),
       // ME-04: only a camera capture-flow time; never invented for gallery.
       if (isCamera && capturedAt != null)
-        'captured_at': capturedAt.toIso8601String(),
+        'captured_at': capturedAt.toUtc().toIso8601String(),
       if (hasLocation)
         ...{
           'latitude': latitude.toString(),
           'longitude': longitude.toString(),
           'location_accuracy_m': locationAccuracyM.toString(),
-          'location_recorded_at': locationRecordedAt.toIso8601String(),
+          'location_recorded_at': locationRecordedAt.toUtc().toIso8601String(),
         },
       'image': await MultipartFile.fromFile(
         imagePath,

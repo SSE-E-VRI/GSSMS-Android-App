@@ -276,6 +276,7 @@ void main() {
             longitude: any(named: 'longitude'),
             locationAccuracyM: any(named: 'locationAccuracyM'),
             locationRecordedAt: any(named: 'locationRecordedAt'),
+            clientUuid: any(named: 'clientUuid'),
             idempotencyKey: any(named: 'idempotencyKey'),
           )).thenThrow(_networkErr());
 

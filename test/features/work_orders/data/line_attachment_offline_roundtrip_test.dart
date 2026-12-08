@@ -70,6 +70,7 @@ void main() {
               longitude: any(named: 'longitude'),
               locationAccuracyM: any(named: 'locationAccuracyM'),
               locationRecordedAt: any(named: 'locationRecordedAt'),
+              clientUuid: any(named: 'clientUuid'),
               idempotencyKey: any(named: 'idempotencyKey'),
             )).thenThrow(
           DioException(
@@ -112,6 +113,7 @@ void main() {
               longitude: any(named: 'longitude'),
               locationAccuracyM: any(named: 'locationAccuracyM'),
               locationRecordedAt: any(named: 'locationRecordedAt'),
+              clientUuid: any(named: 'clientUuid'),
               idempotencyKey: any(named: 'idempotencyKey'),
             )).thenAnswer((_) async => {
               'id': 701,
@@ -138,6 +140,7 @@ void main() {
                   longitude: any(named: 'longitude'),
                   locationAccuracyM: any(named: 'locationAccuracyM'),
                   locationRecordedAt: any(named: 'locationRecordedAt'),
+                  clientUuid: any(named: 'clientUuid'),
                   idempotencyKey: any(named: 'idempotencyKey'),
                 ))
             .called(
@@ -171,6 +174,7 @@ void main() {
             longitude: any(named: 'longitude'),
             locationAccuracyM: any(named: 'locationAccuracyM'),
             locationRecordedAt: any(named: 'locationRecordedAt'),
+            clientUuid: any(named: 'clientUuid'),
             idempotencyKey: any(named: 'idempotencyKey'),
           )).thenThrow(DioException(
         requestOptions: RequestOptions(path: '/'),

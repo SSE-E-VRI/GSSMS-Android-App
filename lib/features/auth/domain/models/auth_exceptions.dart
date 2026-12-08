@@ -70,6 +70,14 @@ class UnauthorizedException extends AuthException {
       : super(code: 'UNAUTHORIZED');
 }
 
+/// Thrown when the server revoked this session (`SESSION_REVOKED`, e.g. the
+/// password was reset or the user signed in elsewhere). A kind of
+/// [UnauthorizedException] so existing handlers keep working.
+class SessionRevokedException extends UnauthorizedException {
+  const SessionRevokedException()
+      : super('Your session has been revoked. Please sign in again.');
+}
+
 /// Thrown when permission is denied (HTTP 403).
 class ForbiddenException extends AuthException {
   const ForbiddenException([super.message = 'You do not have permission to perform this action.'])

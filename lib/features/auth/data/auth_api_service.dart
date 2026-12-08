@@ -5,9 +5,12 @@ import '../domain/models/auth_tokens.dart';
 
 /// Service responsible for raw HTTP calls to the Django backend authentication endpoints.
 class AuthApiService {
-  const AuthApiService(this._dio);
+  const AuthApiService(this._dio, {Dio? refreshDio}) : _refreshDio = refreshDio;
 
   final Dio _dio;
+
+  /// Interceptor-free client for /auth/refresh/ (falls back to [_dio]).
+  final Dio? _refreshDio;
 
   /// Call POST /api/v1/auth/login/
   Future<AuthTokens> login({
@@ -144,28 +147,6 @@ class AuthApiService {
     }
   }
 
-  Future<AuthTokens> validateTotp({required String username, required String password, required String code}) async {
-    try {
-      final response = await _dio.post<Map<String, dynamic>>(
-        '/api/v1/auth/totp/validate/',
-        data: {'username': username.trim(), 'password': password, 'code': code.trim()},
-      );
-      final data = response.data;
-      if (data == null || data['access'] == null) throw const AuthException('Invalid TOTP validate response');
-      final access = data['access'];
-      if (access is! String || access.isEmpty) {
-        throw const AuthException('Invalid access token in TOTP response');
-      }
-      final refresh = data['refresh'];
-      return AuthTokens(accessToken: access, refreshToken: refresh is String ? refresh : null);
-    } on DioException catch (e) {
-      throw _parseDioError(e);
-    } catch (e) {
-      if (e is AuthException) rethrow;
-      throw AuthException('Invalid TOTP response: $e');
-    }
-  }
-
   /// GET /api/v1/users/{id}/ — same payload the web profile screen loads.
   Future<Map<String, dynamic>> getUser(int userId) async {
     try {
@@ -267,7 +248,7 @@ class AuthApiService {
   /// Call POST /api/v1/auth/refresh/
   Future<AuthTokens> refreshToken(String refreshToken) async {
     try {
-      final response = await _dio.post<Map<String, dynamic>>(
+      final response = await (_refreshDio ?? _dio).post<Map<String, dynamic>>(
         '/api/v1/auth/refresh/',
         data: {'refresh': refreshToken},
       );
@@ -319,6 +300,9 @@ class AuthApiService {
       if (code == '2FA_REQUIRED' || detail == '2FA_REQUIRED') {
         return const TwoFactorRequiredException();
       }
+      if (code == 'SESSION_REVOKED') {
+        return const SessionRevokedException();
+      }
       final lowerDetail = detail.toLowerCase();
       if (code == 'OTP_LOCKED_OUT' ||
           (statusCode == 429 && lowerDetail.contains('locked out'))) {
@@ -330,7 +314,15 @@ class AuthApiService {
           lowerDetail.contains('invalid otp')) {
         return InvalidOtpException(detail, attemptsRemaining);
       }
-      if (code == 'RATE_LIMIT_EXCEEDED' || (statusCode == 429 && lowerDetail.contains('wait'))) {
+      if (code == 'TOTP_REQUIRED') {
+        return const AuthException(
+          'This account uses an authenticator app. Sign in with your password and 2FA code instead.',
+          code: 'TOTP_REQUIRED',
+        );
+      }
+      // Any remaining 429 (login lockout, OTP request/verify caps) is a rate
+      // limit, never a generic server error.
+      if (code == 'RATE_LIMIT_EXCEEDED' || statusCode == 429) {
         return RateLimitExceededException(detail);
       }
       // Map EMAIL_DELIVERY_FAILED only when the server says so — a bare 502
@@ -339,7 +331,7 @@ class AuthApiService {
       if (code == 'EMAIL_DELIVERY_FAILED') {
         return AuthException(detail, code: 'EMAIL_DELIVERY_FAILED');
       }
-      if (statusCode == 502) {
+      if (statusCode != null && statusCode >= 500) {
         return const AuthException(
           'The service is temporarily unavailable. Please try again.',
           code: 'SERVICE_UNAVAILABLE',

@@ -3,12 +3,16 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
+import '../network/dio_client.dart';
 import '../../features/auth/presentation/controllers/auth_controller.dart';
 
 final profilePhotoCacheProvider = Provider<ProfilePhotoCache>((ref) {
   final config = ref.watch(appConfigProvider);
+  // Profile pictures are served by an IsAuthenticated media view, so they must
+  // be fetched through the authenticated (and, if configured, pinned) client.
   return ProfilePhotoCache(
     baseUrl: config.baseUrl,
+    dio: ref.watch(authenticatedDioProvider),
   );
 });
 
@@ -171,7 +175,11 @@ class ProfilePhotoCache {
   /// Download from network and cache locally.
   Future<File?> downloadAndCache(int userId, String photoUrl) async {
     try {
-      final fullUrl = resolveUrl(photoUrl);
+      final fullUrl = _trustedFetchUrl(photoUrl);
+      if (fullUrl == null) {
+        debugPrint('ProfilePhotoCache: refusing untrusted photo origin');
+        return null;
+      }
       final response = await _dio.get<List<int>>(
         fullUrl,
         options: Options(responseType: ResponseType.bytes),
@@ -220,6 +228,41 @@ class ProfilePhotoCache {
       }
     } catch (e) {
       debugPrint('ProfilePhotoCache: error clearing cached photo: $e');
+    }
+  }
+
+  /// The authenticated client attaches the bearer token to every request, so
+  /// only the configured backend origin may be fetched. A `/media/` path on a
+  /// foreign origin is re-pointed at the backend (as the web client does);
+  /// any other foreign URL is refused.
+  String? _trustedFetchUrl(String url) {
+    final resolved = resolveUrl(url);
+    final uri = Uri.tryParse(resolved);
+    final base = Uri.tryParse(baseUrl);
+    if (uri == null || base == null || uri.userInfo.isNotEmpty) return null;
+    if (uri.scheme == base.scheme &&
+        uri.host == base.host &&
+        uri.port == base.port) {
+      return resolved;
+    }
+    if (uri.path.startsWith('/media/')) {
+      return resolveUrl(uri.hasQuery ? '${uri.path}?${uri.query}' : uri.path);
+    }
+    return null;
+  }
+
+  /// Delete every cached profile photo (all users). Used on sign-out so a
+  /// shared device keeps no other user's avatar at rest.
+  Future<void> clearAll() async {
+    try {
+      final dir = await _getDirectory();
+      for (final entity in dir.listSync(recursive: false).toList()) {
+        try {
+          entity.deleteSync(recursive: true);
+        } catch (_) {}
+      }
+    } catch (e) {
+      debugPrint('ProfilePhotoCache: error clearing photo cache: $e');
     }
   }
 
