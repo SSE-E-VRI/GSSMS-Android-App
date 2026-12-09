@@ -4,6 +4,7 @@ import 'package:gssms_mobile/core/services/profile_photo_cache.dart';
 import 'package:gssms_mobile/core/sync/sync_manager.dart';
 import 'package:gssms_mobile/features/deficiencies/presentation/controllers/deficiency_controllers.dart';
 import 'package:gssms_mobile/features/assets/presentation/controllers/asset_controllers.dart';
+import 'package:gssms_mobile/features/camc_breakdowns/presentation/controllers/camc_breakdown_controllers.dart';
 import 'package:gssms_mobile/features/complaints/presentation/controllers/complaint_controllers.dart';
 import 'package:gssms_mobile/features/dashboard/presentation/controllers/dashboard_controller.dart';
 import 'package:gssms_mobile/features/inspections/presentation/controllers/inspection_controllers.dart';
@@ -71,5 +72,6 @@ final List<_Invalidate> _invalidates = [
   (ref) => ref.invalidate(assetListControllerProvider),
   (ref) => ref.invalidate(assetDetailControllerProvider),
   (ref) => ref.invalidate(notificationsListProvider),
+  (ref) => ref.invalidate(camcBreakdownListProvider),
   (ref) => ref.invalidate(deficiencyNeedsActionCountProvider),
 ];

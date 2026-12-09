@@ -13,6 +13,8 @@ import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../../auth/presentation/controllers/auth_state.dart';
 import '../../../auth/presentation/screens/user_profile_screen.dart';
 import '../../../auth/presentation/widgets/sign_out_confirmation.dart';
+import '../../../camc_breakdowns/presentation/controllers/camc_breakdown_controllers.dart';
+import '../../../camc_breakdowns/presentation/screens/camc_breakdown_list_screen.dart';
 import '../../../complaints/presentation/screens/complaint_list_screen.dart';
 import '../../../dashboard/presentation/controllers/dashboard_controller.dart';
 import '../../../dashboard/presentation/controllers/dashboard_state.dart';
@@ -265,7 +267,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   Widget _buildAttentionSection(BuildContext context, UserSession session) {
-    return _AttentionSection(session: session, onOpen: _open);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (canAccessDestination(session, AppDestination.camcBreakdowns))
+          _CamcAttentionCard(onOpen: _open),
+        _AttentionSection(session: session, onOpen: _open),
+      ],
+    );
   }
 
   Widget _buildQuickActionsSection(BuildContext context, UserSession session) {
@@ -666,6 +675,38 @@ class _MyWorkSection extends ConsumerWidget {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// Contract staff only: "N CAMC breakdowns to acknowledge". Hidden at zero,
+/// while loading, and when the call fails (offline / error).
+class _CamcAttentionCard extends ConsumerWidget {
+  const _CamcAttentionCard({required this.onOpen});
+
+  final void Function(Widget screen) onOpen;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final count = ref.watch(camcUnacknowledgedCountProvider) ?? 0;
+    if (count <= 0) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: GssmsSpacing.s20),
+      child: InkWell(
+        key: const Key('home_camc_attention_card'),
+        borderRadius: BorderRadius.circular(GssmsRadius.r12),
+        onTap: () => onOpen(const CamcBreakdownListScreen()),
+        child: _InfoPanel(
+          icon: Icons.build_circle_outlined,
+          tone: GssmsTone.warning,
+          tinted: true,
+          emphasize: true,
+          message: count == 1
+              ? '1 CAMC breakdown to acknowledge'
+              : '$count CAMC breakdowns to acknowledge',
+          action: const Icon(Icons.chevron_right),
+        ),
       ),
     );
   }
