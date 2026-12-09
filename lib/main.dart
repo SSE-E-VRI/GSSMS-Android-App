@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'app/app.dart';
+import 'core/push/push_messaging.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  final push = await PushBootstrap.init();
   runApp(
-    const ProviderScope(
+    ProviderScope(
       retry: _noRetry,
-      child: GssmsApp(),
+      overrides: [pushMessagingProvider.overrideWithValue(push)],
+      child: const GssmsApp(),
     ),
   );
 }

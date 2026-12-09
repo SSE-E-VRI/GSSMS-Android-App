@@ -26,6 +26,21 @@ Build-time defines (`--dart-define=NAME=value`):
   a current pin and a backup pin. Do not pin a `*.zrok.io` tunnel certificate;
   pin only a domain you control.
 
+Push notifications (optional): contract staff can get a phone notification for a new
+CAMC breakdown. Push is on only when all four values are given; a build without
+them has push off and behaves as before. There is no `google-services.json`.
+
+- `FCM_API_KEY`, `FCM_APP_ID`, `FCM_SENDER_ID`, `FCM_PROJECT_ID`: from the Firebase
+  project settings. `FCM_APP_ID` must be the app registered for the flavour being
+  built (package id with its `.dev` or `.staging` suffix).
+
+```powershell
+flutter build apk --release --flavor prod --dart-define=APP_ENV=prod --dart-define=FCM_API_KEY=... --dart-define=FCM_APP_ID=... --dart-define=FCM_SENDER_ID=... --dart-define=FCM_PROJECT_ID=...
+```
+
+The server must also be set up and switched on; see `docs/FIREBASE_PUSH_SETUP.md`
+in the GSSMS backend repository. Never put the service account key in this repository.
+
 Compute a pin from a certificate:
 
 ```bash

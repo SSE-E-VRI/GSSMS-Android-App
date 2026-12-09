@@ -12,6 +12,7 @@ so older app builds keep working.
 
 ### Added
 - Contract staff can see the CAMC breakdowns their firm was called for (Home attention card and a "CAMC Breakdowns" tab in Work) and acknowledge each one once, after a confirmation. Online only; nothing is stored on the device.
+- Push notifications for contract staff: a new CAMC breakdown for their firm shows a phone notification, and tapping it opens the breakdown. Off unless the build is given the Firebase values (`FCM_*` defines), so existing builds are unchanged. The notification permission is asked once after login, and the device token is removed from the server at logout.
 
 ## [0.3.11+16] - 2026-10-27
 
