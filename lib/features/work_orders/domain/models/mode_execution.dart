@@ -14,21 +14,11 @@ enum ExecutionRoute {
 
 /// Mirrors the server's execution-mode contract: COMPLAINT /
 /// RECTIFICATION / INSPECTION modes each have a dedicated execution form
-/// and submit endpoint, while CHECKLIST (and legacy rows without a mode)
-/// use the generic checklist record flow. Origin wins over the mode
-/// string, matching web's `jobWorkType` check order.
+/// and submit endpoint, while CHECKLIST uses the generic checklist record
+/// flow. The server's `execution_mode` is authoritative (its endpoints
+/// reject a mismatched mode with 400); origin is only a fallback for rows
+/// where the mode is absent or unrecognised.
 ExecutionRoute executionRouteFor(WorkOrder workOrder) {
-  if (workOrder.originalComplaintId != null) {
-    return ExecutionRoute.complaint;
-  }
-  if (workOrder.originalDeficiencyId != null ||
-      (workOrder.executionMode ?? '').toUpperCase().trim() == 'RECTIFICATION') {
-    return ExecutionRoute.rectification;
-  }
-  if (workOrder.originalInspectionId != null ||
-      (workOrder.executionMode ?? '').toUpperCase().trim() == 'INSPECTION') {
-    return ExecutionRoute.inspection;
-  }
   switch ((workOrder.executionMode ?? '').toUpperCase().trim()) {
     case 'COMPLAINT':
       return ExecutionRoute.complaint;
@@ -36,9 +26,19 @@ ExecutionRoute executionRouteFor(WorkOrder workOrder) {
       return ExecutionRoute.rectification;
     case 'INSPECTION':
       return ExecutionRoute.inspection;
-    default:
+    case 'CHECKLIST':
       return ExecutionRoute.checklist;
   }
+  if (workOrder.originalComplaintId != null) {
+    return ExecutionRoute.complaint;
+  }
+  if (workOrder.originalDeficiencyId != null) {
+    return ExecutionRoute.rectification;
+  }
+  if (workOrder.originalInspectionId != null) {
+    return ExecutionRoute.inspection;
+  }
+  return ExecutionRoute.checklist;
 }
 
 /// One Before/After evidence photo on a mode execution. Shapes differ

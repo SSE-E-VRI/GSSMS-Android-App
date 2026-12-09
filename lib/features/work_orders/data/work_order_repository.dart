@@ -732,7 +732,7 @@ class WorkOrderRepository implements IWorkOrderRepository {
           payload: {
             'status': status,
             if (status == 'TECH_COMPLETED')
-              'device_completed_at': DateTime.now().toIso8601String(),
+              'device_completed_at': DateTime.now().toUtc().toIso8601String(),
             if (remarks != null) 'remarks': remarks,
             if (checklist != null) 'checklist': checklist,
             if (evidence != null) 'evidence': evidence,
@@ -1030,6 +1030,7 @@ class WorkOrderRepository implements IWorkOrderRepository {
           'technician_name': technicianName,
           'remarks': remarks,
           if (supervisorName != null) 'supervisor_name': supervisorName,
+          'device_completed_at': DateTime.now().toUtc().toIso8601String(),
         },
         createdAt: DateTime.now(),
       ));
@@ -1074,6 +1075,9 @@ class WorkOrderRepository implements IWorkOrderRepository {
   }) async {
     final idempotencyKey =
         'line_att_${recordId}_${lineId}_${DateTime.now().millisecondsSinceEpoch}';
+    // Generated once per upload; persisted in the outbox payload and resent
+    // on every replay so the server can dedupe a lost-response retry.
+    final clientUuid = generateClientUuid();
     // Capture the provenance ONCE, here. The outbox payload is frozen with
     // these exact values, so an offline retry never re-derives source,
     // captured_at or a replacement GPS fix (audit §9.2 ME-02/ME-04).
@@ -1090,6 +1094,7 @@ class WorkOrderRepository implements IWorkOrderRepository {
         longitude: longitude,
         locationAccuracyM: locationAccuracyM,
         locationRecordedAt: locationRecordedAt,
+        clientUuid: clientUuid,
         idempotencyKey: idempotencyKey,
       );
       return LineAttachment.fromJson(data);
@@ -1112,9 +1117,10 @@ class WorkOrderRepository implements IWorkOrderRepository {
             'line_id': lineId,
             'kind': kind,
             'file_path': imagePath,
+            'client_uuid': clientUuid,
             // Frozen provenance — replayed verbatim by SyncManager.
             'source': resolvedSource,
-            if (capturedAt != null) 'captured_at': capturedAt.toIso8601String(),
+            if (capturedAt != null) 'captured_at': capturedAt.toUtc().toIso8601String(),
             if (latitude != null &&
                 longitude != null &&
                 locationAccuracyM != null &&
@@ -1122,7 +1128,7 @@ class WorkOrderRepository implements IWorkOrderRepository {
               'latitude': latitude,
               'longitude': longitude,
               'location_accuracy_m': locationAccuracyM,
-              'location_recorded_at': locationRecordedAt.toIso8601String(),
+              'location_recorded_at': locationRecordedAt.toUtc().toIso8601String(),
             },
           },
           createdAt: DateTime.now(),

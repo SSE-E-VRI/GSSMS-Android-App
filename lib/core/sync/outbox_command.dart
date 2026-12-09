@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'package:equatable/equatable.dart';
 
 enum OutboxCommandType {
@@ -159,4 +160,17 @@ class OutboxCommand extends Equatable {
         status,
         ownerUserId,
       ];
+}
+
+/// Random (v4) UUID string, generated once per outbox command that needs a
+/// server-side dedupe key and persisted in its payload.
+String generateClientUuid() {
+  final r = Random.secure();
+  final b = List<int>.generate(16, (_) => r.nextInt(256));
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  String h(int i) => b[i].toRadixString(16).padLeft(2, '0');
+  final hex = List.generate(16, h).join();
+  return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-'
+      '${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
 }

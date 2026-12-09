@@ -34,6 +34,25 @@ const _infraTypes = [
 /// Reporting, Title/Subject, a Location & Asset Details group (Infrastructure
 /// Type, Location Name, Asset Category, Specific Asset), then Description,
 /// with Cancel / Submit Breakdown footer.
+/// Splits picked gallery photos into JPEGs (accepted by the server) and the
+/// file names of everything else, so skipped photos can be reported.
+@visibleForTesting
+({List<XFile> accepted, List<String> skippedNames}) splitJpegPhotos(
+    List<XFile> picked) {
+  final accepted = <XFile>[];
+  final skipped = <String>[];
+  for (final p in picked) {
+    final lower = p.path.toLowerCase();
+    if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) {
+      accepted.add(p);
+    } else {
+      final name = p.path.split(RegExp(r'[\\/]')).last;
+      skipped.add(name.isEmpty ? p.path : name);
+    }
+  }
+  return (accepted: accepted, skippedNames: skipped);
+}
+
 class ComplaintCreateScreen extends ConsumerStatefulWidget {
   const ComplaintCreateScreen(
       {super.key, this.initialAssetId, this.initialAssetName});
@@ -385,16 +404,19 @@ class _ComplaintCreateScreenState extends ConsumerState<ComplaintCreateScreen> {
     try {
       final picked = await ImagePicker().pickMultiImage(imageQuality: 85);
       if (!mounted) return;
+      final split = splitJpegPhotos(picked);
       setState(() {
-        for (final p in picked) {
+        for (final p in split.accepted) {
           if (_stagedPhotos.length >= _maxPhotos) break;
-          final lower = p.path.toLowerCase();
-          if (!lower.endsWith('.jpg') && !lower.endsWith('.jpeg')) {
-            continue;
-          }
           _stagedPhotos.add(p);
         }
       });
+      if (split.skippedNames.isNotEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('Only JPEG photos are accepted. Skipped: '
+              '${split.skippedNames.join(', ')}'),
+        ));
+      }
     } catch (_) {
       // Picker dismissal / denial — stay on the form.
     }

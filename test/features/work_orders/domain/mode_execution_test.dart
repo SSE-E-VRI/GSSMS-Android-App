@@ -53,6 +53,20 @@ void main() {
           ExecutionRoute.checklist);
     });
 
+    test('server execution_mode wins over origin when present', () {
+      expect(executionRouteFor(_wo(inspection: 7, mode: 'COMPLAINT')),
+          ExecutionRoute.complaint);
+      expect(executionRouteFor(_wo(complaint: 5, mode: 'CHECKLIST')),
+          ExecutionRoute.checklist);
+      expect(executionRouteFor(_wo(deficiency: 6, mode: 'CHECKLIST')),
+          ExecutionRoute.checklist);
+      expect(executionRouteFor(_wo(inspection: 7, mode: 'CHECKLIST')),
+          ExecutionRoute.checklist);
+      // Unknown mode falls back to origin.
+      expect(executionRouteFor(_wo(complaint: 5, mode: 'WEIRD')),
+          ExecutionRoute.complaint);
+    });
+
     test('displayTypeLabel covers the deficiency branch', () {
       expect(_wo(deficiency: 6).displayTypeLabel,
           'Deficiency Rectification');
