@@ -46,6 +46,28 @@ final authenticatedDioProvider = Provider<Dio>((ref) {
 
 /// Factory for creating configured Dio instances.
 class DioClient {
+  /// Interceptor-free Dio for POST /auth/refresh/. Running the refresh on the
+  /// authenticated client deadlocks its QueuedInterceptor when the refresh
+  /// itself fails, so it gets its own client (pinned if pins are configured).
+  static Dio createRefreshClient({required AppConfig config}) {
+    final dio = Dio(
+      BaseOptions(
+        baseUrl: config.baseUrl,
+        connectTimeout: const Duration(seconds: 15),
+        receiveTimeout: const Duration(seconds: 20),
+        sendTimeout: const Duration(seconds: 20),
+        headers: {
+          'Accept': 'application/json',
+          'Content-Type': 'application/json',
+        },
+      ),
+    );
+    if (config.spkiPins.isNotEmpty) {
+      dio.httpClientAdapter = buildPinnedAdapter(config.spkiPins.toSet());
+    }
+    return dio;
+  }
+
   static Dio create({
     required AppConfig config,
     required TokenProvider tokenProvider,

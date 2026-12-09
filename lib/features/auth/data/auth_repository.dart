@@ -47,12 +47,10 @@ abstract class IAuthRepository {
 
   Future<UserProfile> getProfile();
   Future<UserProfile> updateProfile({
-    required String email,
     required String phoneNumber,
     required String designation,
   });
   Future<UserProfile> updateUserPhoto(String? filePath);
-  Future<void> changePassword(String newPassword);
   Future<UserSession> changeOwnPassword({
     required String currentPassword,
     required String newPassword,
@@ -193,6 +191,10 @@ class AuthRepository implements IAuthRepository {
     } on InvalidCredentialsException {
       if (gen == _opGeneration) await expireSession();
       return null;
+    } on AuthException catch (e) {
+      // Proxy/backend down (5xx): same as no network, not a bad credential.
+      if (e.code == 'SERVICE_UNAVAILABLE') return _restoreOfflineSession(gen);
+      return null;
     } catch (_) {
       return null;
     }
@@ -279,6 +281,10 @@ class AuthRepository implements IAuthRepository {
           notify: true);
       return session?.accessToken;
     } on ContractExpiredException {
+      if (gen == _opGeneration) await expireSession();
+      rethrow;
+    } on SessionRevokedException {
+      // Let the caller (AuthInterceptor) show the revocation notice.
       if (gen == _opGeneration) await expireSession();
       rethrow;
     } on UnauthorizedException {
@@ -382,12 +388,11 @@ class AuthRepository implements IAuthRepository {
 
   @override
   Future<UserProfile> updateProfile({
-    required String email,
     required String phoneNumber,
     required String designation,
   }) async {
+    // Email is admin-managed: the server ignores it in a self PATCH.
     final data = await _apiService.updateUser(_requireUserId(), {
-      'email': email,
       'phone_number': phoneNumber,
       'designation': designation,
     });
@@ -395,7 +400,7 @@ class AuthRepository implements IAuthRepository {
       return UserProfile(
         id: _requireUserId(),
         username: _currentSession?.username ?? '',
-        email: email,
+        email: (await getProfile()).email,
         phoneNumber: phoneNumber,
         designation: designation,
       );
@@ -414,11 +419,6 @@ class AuthRepository implements IAuthRepository {
       );
     }
     return UserProfile.fromJson(data);
-  }
-
-  @override
-  Future<void> changePassword(String newPassword) async {
-    await _apiService.updateUser(_requireUserId(), {'password': newPassword});
   }
 
   @override

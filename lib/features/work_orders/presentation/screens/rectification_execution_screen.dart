@@ -214,7 +214,7 @@ class _RectificationExecutionScreenState
         'final_remarks': _finalRemarksController.text.trim(),
         'other_staff': _otherStaffController.text.trim(),
         'failure_code': _failureCode,
-        'restored_time': _restoredTime?.toIso8601String(),
+        'restored_time': _restoredTime?.toUtc().toIso8601String(),
         'items': [
           for (final entry in _drafts.entries)
             {
@@ -483,7 +483,7 @@ class _RectificationExecutionScreenState
         {
           'remarks': _finalRemarksController.text.trim(),
           'failure_code': _failureCode,
-          'restored_time': _restoredTime?.toIso8601String(),
+          'restored_time': _restoredTime?.toUtc().toIso8601String(),
           if (session?.username.isNotEmpty == true)
             'technician_name': session!.username,
           'technician_signature': 'SIGNED_DIGITALLY',
