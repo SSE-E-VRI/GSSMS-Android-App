@@ -10,9 +10,20 @@ so older app builds keep working.
 
 ## [Unreleased]
 
+## [0.4.0+17] - 2026-12-09
+
 ### Added
 - Contract staff can see the CAMC breakdowns their firm was called for (Home attention card and a "CAMC Breakdowns" tab in Work) and acknowledge each one once, after a confirmation. Online only; nothing is stored on the device.
 - Push notifications for contract staff: a new CAMC breakdown for their firm shows a phone notification, and tapping it opens the breakdown. Off unless the build is given the Firebase values (`FCM_*` defines), so existing builds are unchanged. The notification permission is asked once after login, and the device token is removed from the server at logout.
+- AMC contract staff: allow-listed navigation, online-only execution, forced first-login password change, contract-staff session and error codes, component replacement recorded against a checklist line, and no "Other Staff Involved" on the completion sheet.
+
+### Fixed
+- 2026-12-06 audit fixes: token refresh can no longer deadlock the app; the execution form follows the server's execution mode; profile photos and protected media load through the authenticated Dio; offline completion replay sends the device completion time in UTC, keeps queued commands pending on a 401 and treats an already-applied replayed transition as synced; photo uploads carry a stable client_uuid; sign-out warns about unsynced work and clears the deficiency count and profile photo cache; inspection point actions follow the roles and depot the server accepts; login lockout and TOTP-required messages are clearer; every user changes their password through change-password; the profile email is read-only.
+
+### Release scope
+- Deploy web/backend 1.10.0 first (AMC contract staff, CAMC and the audit fixes depend on it).
+- Push for CAMC calls needs `CAMC_PUSH_ENABLED` and Firebase configured on the server, and the four `FCM_*` `--dart-define` values in the app build (there is no `google-services.json`; see README). Without them the app builds and runs with push off.
+- Signed production APK uses the existing release certificate. Physical-device acceptance is still outstanding.
 
 ## [0.3.11+16] - 2026-10-27
 
