@@ -1,3 +1,4 @@
+import 'package:gssms_mobile/core/widgets/scroll_to_first_error.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -280,25 +281,23 @@ class _ComplaintCreateScreenState extends ConsumerState<ComplaintCreateScreen> {
         sessionFromAuth(ref.read(authControllerProvider)), 'complaints.create')) {
       return;
     }
-    if (!(_formKey.currentState?.validate() ?? false)) return;
-    if (_selectedDepartment == null) {
-      setState(() => _departmentError = 'Please select a department');
+    // Check everything before returning, so one Submit shows every problem.
+    var valid = _formKey.currentState?.validate() ?? false;
+    setState(() {
+      if (_selectedDepartment == null) {
+        _departmentError = 'Please select a department';
+        valid = false;
+      }
+      _failureDateError =
+          _failureDate == null ? 'Please select the failure date' : null;
+      _failureTimeError =
+          _failureTime == null ? 'Please select the failure time' : null;
+      if (_failureDate == null || _failureTime == null) valid = false;
+    });
+    if (!valid) {
+      scrollToFirstError(_formKey.currentContext);
       return;
     }
-    var valid = true;
-    if (_failureDate == null) {
-      setState(() => _failureDateError = 'Please select the failure date');
-      valid = false;
-    } else {
-      setState(() => _failureDateError = null);
-    }
-    if (_failureTime == null) {
-      setState(() => _failureTimeError = 'Please select the failure time');
-      valid = false;
-    } else {
-      setState(() => _failureTimeError = null);
-    }
-    if (!valid) return;
     if (_canSelectDepot && _selectedDepotId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -516,13 +515,13 @@ class _ComplaintCreateScreenState extends ConsumerState<ComplaintCreateScreen> {
                               Icon(Icons.campaign_outlined,
                                   color: _onBand, size: 20),
                               const SizedBox(width: 8),
-                              Text(
+                              Expanded(child: Text(
                                 'Report New Breakdown',
                                 style: TextStyle(
                                     color: _onBand,
                                     fontSize: 16,
                                     fontWeight: FontWeight.bold),
-                              ),
+                              )),
                             ],
                           ),
                         ),
@@ -783,10 +782,10 @@ class _ComplaintCreateScreenState extends ConsumerState<ComplaintCreateScreen> {
     final timeText = _failureTime == null
         ? '-- Select time --'
         : _failureTime!.format(context);
-    InputDecoration box(String? error) => _webInput().copyWith(
+    InputDecoration box(String? error, IconData icon) => _webInput().copyWith(
           errorText: error,
-          suffixIcon: Icon(Icons.calendar_today_outlined,
-              size: 18, color: context.gssms.textSecondary),
+          suffixIcon:
+              Icon(icon, size: 18, color: context.gssms.textSecondary),
         );
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -803,7 +802,7 @@ class _ComplaintCreateScreenState extends ConsumerState<ComplaintCreateScreen> {
               onTap: _pickFailureDate,
               borderRadius: BorderRadius.circular(8),
               child: InputDecorator(
-                decoration: box(_failureDateError),
+                decoration: box(_failureDateError, Icons.calendar_today_outlined),
                 child: Text(dateText,
                     style: TextStyle(
                         fontSize: 14, color: context.gssms.textPrimary)),
@@ -824,7 +823,7 @@ class _ComplaintCreateScreenState extends ConsumerState<ComplaintCreateScreen> {
               borderRadius: BorderRadius.circular(8),
               child: InputDecorator(
                 decoration:
-                    box(_failureTimeError).copyWith(suffixIcon: null),
+                    box(_failureTimeError, Icons.access_time_outlined),
                 child: Text(timeText,
                     style: TextStyle(
                         fontSize: 14, color: context.gssms.textPrimary)),
@@ -993,12 +992,14 @@ class _ComplaintCreateScreenState extends ConsumerState<ComplaintCreateScreen> {
             children: [
               Icon(Icons.location_on, color: context.gssms.link, size: 16),
               const SizedBox(width: 6),
-              Text(
-                'Location & Asset Details (Optional)',
-                style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: context.gssms.link,
-                    fontSize: 13),
+              Expanded(
+                child: Text(
+                  'Location & Asset Details (Optional)',
+                  style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: context.gssms.link,
+                      fontSize: 13),
+                ),
               ),
             ],
           ),
@@ -1258,8 +1259,12 @@ class _ComplaintCreateScreenState extends ConsumerState<ComplaintCreateScreen> {
   }
 
   Widget _actionRow() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.end,
+    // Stacks the two buttons when they do not fit side by side.
+    return OverflowBar(
+      alignment: MainAxisAlignment.end,
+      overflowAlignment: OverflowBarAlignment.end,
+      spacing: 10,
+      overflowSpacing: 8,
       children: [
         OutlinedButton.icon(
           key: const Key('cancel_complaint_button'),
@@ -1277,7 +1282,6 @@ class _ComplaintCreateScreenState extends ConsumerState<ComplaintCreateScreen> {
           label:
               const Text('Cancel', style: TextStyle(fontWeight: FontWeight.w600)),
         ),
-        const SizedBox(width: 10),
         ElevatedButton.icon(
           key: const Key('submit_complaint_button'),
           style: ElevatedButton.styleFrom(

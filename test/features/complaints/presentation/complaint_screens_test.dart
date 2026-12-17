@@ -93,7 +93,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Breakdowns'), findsOneWidget);
-      expect(find.text('Search number, title, place'), findsOneWidget);
+      expect(find.text('No., title, place'), findsOneWidget);
       expect(find.byKey(const Key('complaint_filters_button')), findsOneWidget);
       expect(find.text('Transformer Leakage'), findsOneWidget);
       expect(find.text('#1'), findsOneWidget);

@@ -371,39 +371,6 @@ class _WorkOrderCreateScreenState extends ConsumerState<WorkOrderCreateScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // This is the screen's only title (the AppBar carries
-                      // no text of its own — see build() above), so it's
-                      // marked as an accessible header region rather than
-                      // decorative content screen readers would otherwise
-                      // skip.
-                      Semantics(
-                        header: true,
-                        label: 'New Job Work',
-                        // The Row's own Icon/Text would otherwise each add
-                        // their own semantics on top of this label.
-                        excludeSemantics: true,
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: _band,
-                            borderRadius: const BorderRadius.vertical(
-                                top: Radius.circular(12)),
-                          ),
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 16, vertical: 14),
-                          child: Row(
-                            children: [
-                              Icon(Icons.add_task_outlined,
-                                  color: _onBand, size: 20),
-                              const SizedBox(width: 8),
-                              Text('New Job Work',
-                                  style: TextStyle(
-                                      color: _onBand,
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.bold)),
-                            ],
-                          ),
-                        ),
-                      ),
                       Padding(
                         padding: const EdgeInsets.all(16),
                         child: Column(
@@ -430,10 +397,10 @@ class _WorkOrderCreateScreenState extends ConsumerState<WorkOrderCreateScreen> {
                                   : null,
                             ),
                             const SizedBox(height: 14),
-                            Row(
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                Expanded(
-                                  child: Column(
+                                Column(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
@@ -468,11 +435,9 @@ class _WorkOrderCreateScreenState extends ConsumerState<WorkOrderCreateScreen> {
                                         ),
                                       ),
                                     ],
-                                  ),
                                 ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
+                                const SizedBox(height: 14),
+                                Column(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
@@ -500,7 +465,6 @@ class _WorkOrderCreateScreenState extends ConsumerState<WorkOrderCreateScreen> {
                                         },
                                       ),
                                     ],
-                                  ),
                                 ),
                               ],
                             ),
@@ -847,49 +811,34 @@ class _WorkOrderCreateScreenState extends ConsumerState<WorkOrderCreateScreen> {
           // scoped-across-a-station template kind ("batch job work"). S-V4:
           // Segmented toggle showing all checklist kinds the web offers for manual creation:
           // Asset, Station, AMC, Handing Over, Taking Over, Special Drive.
-          // Wrapped in a horizontal scroll view so all segments fit at 360dp without clipping or overflow.
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: SegmentedButton<MaintenanceTemplateKind>(
-              key: const Key('wo_template_kind_segment'),
-              segments: const [
-                ButtonSegment(
-                  value: MaintenanceTemplateKind.assetTemplate,
-                  label: Text('Asset', style: TextStyle(fontSize: 12)),
+          // Chips wrap onto further lines, so every kind is visible on a phone.
+          Wrap(
+            key: const Key('wo_template_kind_segment'),
+            spacing: 8,
+            children: [
+              for (final (kind, label) in const [
+                (MaintenanceTemplateKind.assetTemplate, 'Asset'),
+                (MaintenanceTemplateKind.stationTemplate, 'Station'),
+                (MaintenanceTemplateKind.amc, 'AMC'),
+                (MaintenanceTemplateKind.handover, 'Handing Over'),
+                (MaintenanceTemplateKind.takeover, 'Taking Over'),
+                (MaintenanceTemplateKind.specialDrive, 'Special Drive'),
+              ])
+                ChoiceChip(
+                  label: Text(label, style: const TextStyle(fontSize: 12)),
+                  selected: _templateKindFilter == kind,
+                  onSelected: (_) {
+                    setState(() {
+                      _templateKindFilter = kind;
+                      if (_selectedMaintenanceMasterId != null &&
+                          !_filteredTemplates.any(
+                              (t) => t.id == _selectedMaintenanceMasterId)) {
+                        _selectedMaintenanceMasterId = null;
+                      }
+                    });
+                  },
                 ),
-                ButtonSegment(
-                  value: MaintenanceTemplateKind.stationTemplate,
-                  label: Text('Station', style: TextStyle(fontSize: 12)),
-                ),
-                ButtonSegment(
-                  value: MaintenanceTemplateKind.amc,
-                  label: Text('AMC', style: TextStyle(fontSize: 12)),
-                ),
-                ButtonSegment(
-                  value: MaintenanceTemplateKind.handover,
-                  label: Text('Handing Over', style: TextStyle(fontSize: 12)),
-                ),
-                ButtonSegment(
-                  value: MaintenanceTemplateKind.takeover,
-                  label: Text('Taking Over', style: TextStyle(fontSize: 12)),
-                ),
-                ButtonSegment(
-                  value: MaintenanceTemplateKind.specialDrive,
-                  label: Text('Special Drive', style: TextStyle(fontSize: 12)),
-                ),
-              ],
-              selected: {_templateKindFilter},
-              onSelectionChanged: (s) {
-                setState(() {
-                  _templateKindFilter = s.first;
-                  if (_selectedMaintenanceMasterId != null &&
-                      !_filteredTemplates
-                          .any((t) => t.id == _selectedMaintenanceMasterId)) {
-                    _selectedMaintenanceMasterId = null;
-                  }
-                });
-              },
-            ),
+            ],
           ),
           const SizedBox(height: 12),
           _label('Filter by schedule type',

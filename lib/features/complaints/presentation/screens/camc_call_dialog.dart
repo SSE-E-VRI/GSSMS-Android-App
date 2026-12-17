@@ -19,6 +19,7 @@ class _CamcCallDialogState extends ConsumerState<CamcCallDialog> {
   late final draft = CamcDraft(widget.complaint.camcCall);
   bool saving = false;
   String? error;
+  final cleared = <String, DateTime>{};
 
   Future<void> save() async {
     if (saving) return;
@@ -63,11 +64,17 @@ class _CamcCallDialogState extends ConsumerState<CamcCallDialog> {
                 setState(() => change(DateTime(
                     day.year, day.month, day.day, time.hour, time.minute)));
               },
+        style: TextButton.styleFrom(alignment: AlignmentDirectional.centerStart),
         child: Text(value == null
             ? 'Set $label'
-            : '$label — ${DateFormat('dd MMM yyyy HH:mm').format(value)}'),
+            : '${label[0].toUpperCase()}${label.substring(1)}\n'
+                '${DateFormat('dd MMM yyyy, hh:mm a').format(value)}'),
       )),
-      if (!locked && value == null)
+      if (!locked && value == null && cleared.containsKey(label))
+        TextButton(
+            onPressed: () => setState(() => change(cleared.remove(label))),
+            child: const Text('Undo'))
+      else if (!locked && value == null)
         TextButton(
             onPressed: () => setState(() => change(DateTime.now())),
             child: const Text('Now')),
@@ -75,7 +82,10 @@ class _CamcCallDialogState extends ConsumerState<CamcCallDialog> {
         IconButton(
             tooltip: 'Clear $label',
             icon: const Icon(Icons.clear),
-            onPressed: () => setState(() => change(null))),
+            onPressed: () => setState(() {
+                  cleared[label] = value;
+                  change(null);
+                })),
     ]);
   }
 

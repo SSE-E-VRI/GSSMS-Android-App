@@ -92,6 +92,7 @@ class _PendingActionsScreenState extends ConsumerState<PendingActionsScreen> {
             // its own line above it (Tab's built-in icon+text layout) so the
             // label isn't fighting the icon for the same horizontal space.
             isScrollable: false,
+            labelPadding: const EdgeInsets.symmetric(horizontal: 3),
             // TabBar's default M3 colours are tuned for a *light* surface —
             // this bar sits on the AppBar's `primaryDark` background, where
             // that default unselected-label grey was nearly unreadable
@@ -147,8 +148,12 @@ class _PendingActionsScreenState extends ConsumerState<PendingActionsScreen> {
   /// gives the label row its full tab-width to itself.
   Widget _tab(IconData icon, String label, int count) => Tab(
         icon: Icon(icon, size: 18),
-        text: count > 0 ? '$label ($count)' : label,
         iconMargin: const EdgeInsets.only(bottom: 2),
+        // Shrinks to fit instead of clipping ("Deficienc").
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(count > 0 ? '$label ($count)' : label, maxLines: 1),
+        ),
       );
 
   Widget _errorView(String message) {

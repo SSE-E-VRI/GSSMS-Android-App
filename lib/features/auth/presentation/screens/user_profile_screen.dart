@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:gssms_mobile/features/auth/domain/models/auth_role.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:gssms_mobile/core/network/api_error.dart';
 import 'package:gssms_mobile/core/services/profile_photo_cache.dart';
@@ -376,22 +377,6 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Container(
-                      width: double.infinity,
-                      color: Theme.of(context).colorScheme.primary,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 14,
-                      ),
-                      child: Text(
-                        'User Profile',
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.onPrimary,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
                     Padding(
                       padding: const EdgeInsets.all(16),
                       child: Column(
@@ -438,7 +423,10 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
                                     borderRadius: BorderRadius.circular(4),
                                   ),
                                   child: Text(
-                                    _role,
+                                    AuthRole.fromString(_role) ==
+                                            AuthRole.unknown
+                                        ? _role
+                                        : AuthRole.fromString(_role).displayName,
                                     style: TextStyle(
                                       color: context.gssms.neutral.onSolid,
                                       fontSize: 12,
@@ -527,6 +515,14 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
                             style: TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.w600,
+                              color: context.gssms.textSecondary,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'At least 8 characters. Not only numbers, not a common password, and not similar to your username.',
+                            style: TextStyle(
+                              fontSize: 12,
                               color: context.gssms.textSecondary,
                             ),
                           ),

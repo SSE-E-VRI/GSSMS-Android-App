@@ -66,9 +66,9 @@ class EnergyPlaceholderScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    '• GAP-04 — Attachment model for meter/bill photos\n'
-                    '• GAP-06 — Conflict signal for offline energy readings\n'
-                    'Until these land, energy data remains read-only on the web dashboard.',
+                    '• Meter and bill photos\n'
+                    '• Recording readings offline\n'
+                    'Until then, view energy data on the web dashboard.',
                     style: TextStyle(fontSize: 12, color: context.gssms.textPrimary, height: 1.4),
                   ),
                 ],

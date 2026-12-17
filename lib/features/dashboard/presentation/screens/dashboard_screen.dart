@@ -711,8 +711,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               const SizedBox(width: 10),
               Expanded(
                 child: _buildKpiCard('Compliance Rate',
-                    '${stats.complianceRate.toStringAsFixed(1)}%',
-                    Icons.check_circle_outline, _complianceColor(stats.complianceRate)),
+                    stats.totalWorkOrders == 0 && stats.complianceRate == 0
+                        ? '—'
+                        : '${stats.complianceRate.toStringAsFixed(1)}%',
+                    Icons.check_circle_outline,
+                    stats.totalWorkOrders == 0 && stats.complianceRate == 0
+                        ? context.gssms.textSecondary
+                        : _complianceColor(stats.complianceRate)),
               ),
             ],
           ),
@@ -723,7 +728,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Expanded(
-                child: _buildKpiCard('Pending Tasks', '${stats.scheduledTasksDisplay}',
+                child: _buildKpiCard('Scheduled Tasks', '${stats.scheduledTasksDisplay}',
                     Icons.hourglass_empty_outlined, context.gssms.warning.foreground,
                     onTap: canWork ? () => _push(const PendingActionsScreen()) : null),
               ),

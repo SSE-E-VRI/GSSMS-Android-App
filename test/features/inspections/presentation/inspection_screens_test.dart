@@ -107,7 +107,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Inspections'), findsOneWidget);
-      expect(find.text('Search number, title, place'), findsOneWidget);
+      expect(find.text('No., title, place'), findsOneWidget);
       expect(find.byKey(const Key('inspection_filters_button')), findsOneWidget);
       expect(find.text('EB Bunk Monthly Check'), findsOneWidget);
       expect(find.text('#1'), findsOneWidget);

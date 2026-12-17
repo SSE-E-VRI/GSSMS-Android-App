@@ -5,6 +5,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/profile_avatar.dart';
 import '../../../../core/widgets/status_chip.dart';
 import '../../../assets/presentation/asset_scan_flow.dart';
+import '../../../assets/presentation/controllers/asset_controllers.dart';
 import '../../../assets/presentation/screens/asset_list_screen.dart';
 import '../../../auth/domain/models/auth_role.dart';
 import '../../../auth/domain/models/user_session.dart';
@@ -162,6 +163,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 setState(() {
                   _currentIndex = index;
                 });
+                // Tabs are built at launch (IndexedStack), so a fetch that
+                // failed during startup would otherwise greet the user with
+                // a stale error the first time they open Assets.
+                if (destinations[index].key == const Key('nav_assets') &&
+                    ref.read(assetListControllerProvider) is AssetListError) {
+                  ref.read(assetListControllerProvider.notifier).fetchAssets();
+                }
               },
               destinations: destinations
                   .map(
@@ -476,7 +484,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       add(
         key: const Key('module_reports'),
         title: 'Reports & Audit',
-        subtitle: 'Maintenance register & audit trail',
+        subtitle: 'Completed Job Works register',
         icon: Icons.description_outlined,
         color: AppTheme.moduleReports,
         screen: const ReportsScreen(),
@@ -729,6 +737,23 @@ class _AttentionSection extends ConsumerWidget {
         ),
       );
     }
+    // Open breakdowns are not schedules, so they are counted separately:
+    // without this the panel said everything was up to date while
+    // breakdowns were waiting.
+    final canComplaints =
+        canAccessDestination(session, AppDestination.complaints);
+    final openBreakdowns = !canComplaints
+        ? 0
+        : ref.watch(
+            dashboardControllerProvider.select((dashboardState) {
+              final loaded = dashboardState is DashboardError
+                  ? dashboardState.previousLoaded
+                  : dashboardState;
+              return loaded is DashboardLoaded
+                  ? loaded.summary.stats.openComplaintCount
+                  : 0;
+            }),
+          );
     final needsAttention = totalAttention > 0;
 
     return Padding(
@@ -738,23 +763,42 @@ class _AttentionSection extends ConsumerWidget {
         children: [
           const _HomeSectionLabel('ATTENTION REQUIRED'),
           const SizedBox(height: GssmsSpacing.s8),
-          _InfoPanel(
-            icon: needsAttention
-                ? Icons.warning_amber_rounded
-                : Icons.check_circle_outline,
-            tone: needsAttention ? GssmsTone.warning : GssmsTone.success,
-            tinted: needsAttention,
-            emphasize: needsAttention,
-            message: needsAttention
-                ? _attentionMessage(overdueCount, totalAttention - overdueCount)
-                : 'All scheduled maintenance and items are up to date.',
-            action: needsAttention && sessionAllows(session, 'dashboard.view')
-                ? TextButton(
-                    onPressed: () => onOpen(const DashboardScreen()),
-                    child: const Text('Review'),
-                  )
-                : null,
-          ),
+          if (needsAttention || openBreakdowns == 0)
+            _InfoPanel(
+              icon: needsAttention
+                  ? Icons.warning_amber_rounded
+                  : Icons.check_circle_outline,
+              tone: needsAttention ? GssmsTone.warning : GssmsTone.success,
+              tinted: needsAttention,
+              emphasize: needsAttention,
+              message: needsAttention
+                  ? _attentionMessage(
+                      overdueCount, totalAttention - overdueCount)
+                  : 'No scheduled maintenance is overdue or due this week.',
+              action: needsAttention && sessionAllows(session, 'dashboard.view')
+                  ? TextButton(
+                      onPressed: () => onOpen(const DashboardScreen()),
+                      child: const Text('Review'),
+                    )
+                  : null,
+            ),
+          if (openBreakdowns > 0) ...[
+            if (needsAttention) const SizedBox(height: GssmsSpacing.s8),
+            _InfoPanel(
+              key: const Key('home_open_breakdowns_panel'),
+              icon: Icons.report_problem_outlined,
+              tone: GssmsTone.warning,
+              tinted: true,
+              emphasize: true,
+              message: openBreakdowns == 1
+                  ? '1 open breakdown'
+                  : '$openBreakdowns open breakdowns',
+              action: TextButton(
+                onPressed: () => onOpen(const ComplaintListScreen()),
+                child: const Text('Review'),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -879,6 +923,7 @@ class _HomeSectionLabel extends StatelessWidget {
 /// Single-row status panel: tone icon + message + optional trailing action.
 class _InfoPanel extends StatelessWidget {
   const _InfoPanel({
+    super.key,
     required this.icon,
     required this.tone,
     required this.message,

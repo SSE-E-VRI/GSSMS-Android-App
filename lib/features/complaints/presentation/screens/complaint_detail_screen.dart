@@ -189,91 +189,114 @@ class _ComplaintDetailScreenState extends ConsumerState<ComplaintDetailScreen> {
 
   Future<void> _closeDialog() async {
     if (_busy) return;
-    String reason = ComplaintClosureReasons.values.first;
-    final remarksController = TextEditingController();
-    try {
-      final result = await showDialog<({String reason, String remarks})>(
-        context: context,
-        builder: (ctx) => StatefulBuilder(
-          builder: (ctx, setD) => AlertDialog(
-            title: const Text('Close / Reject Breakdown'),
-            content: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  DropdownButtonFormField<String>(
-                    key: const Key('close_reason_dropdown'),
-                    initialValue: reason,
-                    isExpanded: true,
-                    decoration:
-                        const InputDecoration(labelText: 'Reason *'),
-                    items: [
-                      for (final r in ComplaintClosureReasons.values)
-                        DropdownMenuItem(
-                          value: r,
-                          child: Text(
-                              ComplaintClosureReasons.displayName(r)),
-                        ),
-                    ],
-                    onChanged: (v) {
-                      if (v != null) setD(() => reason = v);
-                    },
+    // No default: the closure reason is stored on the record, so it has to
+    // be an explicit choice.
+    String? reason;
+    String? reasonError;
+    String? remarksError;
+    // Held as a plain string: a controller disposed here would still be in
+    // use by the dialog while its exit animation runs.
+    var remarksText = '';
+    final result = await showDialog<({String reason, String remarks})>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => AlertDialog(
+          title: const Text('Close / Reject Breakdown'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<String>(
+                  key: const Key('close_reason_dropdown'),
+                  initialValue: reason,
+                  isExpanded: true,
+                  decoration:
+                      InputDecoration(
+                          labelText: 'Reason *', errorText: reasonError),
+                  hint: const Text('Select a reason'),
+                  items: [
+                    for (final r in ComplaintClosureReasons.values)
+                      DropdownMenuItem(
+                        value: r,
+                        child: Text(
+                            ComplaintClosureReasons.displayName(r)),
+                      ),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) {
+                      setD(() {
+                        reason = v;
+                        reasonError = null;
+                      });
+                    }
+                  },
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  maxLines: 3,
+                  onChanged: (v) {
+                    remarksText = v;
+                    if (remarksError != null) {
+                      setD(() => remarksError = null);
+                    }
+                  },
+                  decoration: InputDecoration(
+                    labelText: 'Remarks *',
+                    errorText: remarksError,
+                    hintText:
+                        'Explain why this breakdown is being closed without a Job Work...',
                   ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: remarksController,
-                    maxLines: 3,
-                    decoration: const InputDecoration(
-                      labelText: 'Remarks *',
-                      hintText:
-                          'Explain why this breakdown is being closed without a Job Work...',
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
-            actions: [
-              TextButton(
-                  onPressed: () => Navigator.of(ctx).pop(),
-                  child: const Text('Cancel')),
-              FilledButton(
-                key: const Key('confirm_close_breakdown_button'),
-                onPressed: () {
-                  final remarks = remarksController.text.trim();
-                  if (remarks.isEmpty) {
-                    ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(
-                        content: Text('Remarks are mandatory.')));
-                    return;
-                  }
-                  Navigator.of(ctx)
-                      .pop((reason: reason, remarks: remarks));
-                },
-                child: const Text('Close'),
-              ),
-            ],
           ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('Cancel')),
+            FilledButton(
+              key: const Key('confirm_close_breakdown_button'),
+              onPressed: () {
+                final remarks = remarksText.trim();
+                final chosen = reason;
+                if (chosen == null || remarks.isEmpty) {
+                  setD(() {
+                    reasonError =
+                        chosen == null ? 'Select a reason.' : null;
+                    remarksError =
+                        remarks.isEmpty ? 'Remarks are mandatory.' : null;
+                  });
+                  return;
+                }
+                Navigator.of(ctx)
+                    .pop((reason: chosen, remarks: remarks));
+              },
+              child: Text(
+                  const {'DUPLICATE', 'FALSE', 'INVALID'}.contains(reason)
+                      ? 'Reject'
+                      : 'Close'),
+            ),
+          ],
         ),
-      );
-      if (result == null || !mounted) return;
-      await _mutate(() async {
-        try {
-          final closed = await ref
-              .read(complaintRepositoryProvider)
-              .closeComplaint(
-                _complaint.id,
-                closureReason: result.reason,
-                closureRemarks: result.remarks,
-              );
-          if (!mounted) return;
-          setState(() => _complaint = closed);
-          _snack('Breakdown "${_complaint.title}" closed.');
-        } catch (e) {
-          _snack('Could not close: ${workOrderReadableError(e)}');
-        }
-      });
-    } finally {
-      remarksController.dispose();
-    }
+      ),
+    );
+    if (result == null || !mounted) return;
+    await _mutate(() async {
+      try {
+        final closed = await ref
+            .read(complaintRepositoryProvider)
+            .closeComplaint(
+              _complaint.id,
+              closureReason: result.reason,
+              closureRemarks: result.remarks,
+            );
+        if (!mounted) return;
+        setState(() => _complaint = closed);
+        _snack('Breakdown "${_complaint.title}" closed.');
+      } catch (e) {
+        _snack('Could not close: ${workOrderReadableError(e)}');
+      }
+    });
   }
 
   Future<void> _addPhoto() async {
@@ -389,62 +412,6 @@ class _ComplaintDetailScreenState extends ConsumerState<ComplaintDetailScreen> {
               ],
             ),
             const SizedBox(height: GssmsSpacing.s12),
-            SectionCard(
-              title: 'Description',
-              icon: Icons.notes_outlined,
-              children: [
-                TextWell(
-                  text: _complaint.description,
-                  placeholder: 'No description provided.',
-                ),
-              ],
-            ),
-            const SizedBox(height: GssmsSpacing.s12),
-            SectionCard(
-              title: 'Details',
-              icon: Icons.info_outline,
-              children: [
-                InfoRow(label: 'Reference ID', value: _complaint.reference),
-                if (department != null)
-                  InfoRow(
-                    label: 'Department',
-                    value: lookupLabel(departmentOptions, department),
-                  ),
-                if (_complaint.failureDate != null)
-                  InfoRow(
-                      label: 'Failure Date',
-                      value: _complaint.failureDate),
-                if (_complaint.failureTime != null)
-                  InfoRow(
-                      label: 'Failure Time',
-                      value: _complaint.failureTime),
-                if (_complaint.complainantName != null &&
-                    _complaint.complainantName!.trim().isNotEmpty)
-                  InfoRow(
-                      label: 'Complainant',
-                      value: _complaint.complainantName),
-                InfoRow(
-                  label: 'Location',
-                  value: _complaint.locationLabel,
-                  emptyText: 'Location not set',
-                ),
-                if (_complaint.depotName != null)
-                  InfoRow(label: 'Depot', value: _complaint.depotName),
-                InfoRow(label: 'Asset', value: _complaint.assetUniqueId),
-                if (_complaint.generalAssetDescription != null &&
-                    _complaint.generalAssetDescription!.trim().isNotEmpty)
-                  InfoRow(
-                      label: 'General Asset',
-                      value: _complaint.generalAssetDescription),
-                if (_complaint.closureReason != null)
-                  InfoRow(
-                    label: 'Closure',
-                    value:
-                        '${ComplaintClosureReasons.displayName(_complaint.closureReason!)}${_complaint.closureRemarks?.isNotEmpty == true ? ' — ${_complaint.closureRemarks}' : ''}',
-                  ),
-              ],
-            ),
-            const SizedBox(height: GssmsSpacing.s12),
             if (eligibility != null)
               eligibility.when(
                 loading: () => const LinearProgressIndicator(),
@@ -473,7 +440,7 @@ class _ComplaintDetailScreenState extends ConsumerState<ComplaintDetailScreen> {
                   InfoRow(label: 'Firm', value: call.firm),
                   InfoRow(label: 'LOA', value: call.loa),
                   InfoRow(label: 'Contractor reference', value: call.number),
-                  InfoRow(label: 'Contact method', value: call.mode),
+                  InfoRow(label: 'Contact method', value: _contactMethod(call.mode)),
                   if (call.notifiedAt != null)
                     InfoRow(label: 'Notified', value: _dateFormat.format(call.notifiedAt!)),
                   if (call.notifiedAt != null || call.acknowledgedAt != null)
@@ -502,6 +469,62 @@ class _ComplaintDetailScreenState extends ConsumerState<ComplaintDetailScreen> {
               ),
               const SizedBox(height: GssmsSpacing.s12),
             ],
+            SectionCard(
+              title: 'Description',
+              icon: Icons.notes_outlined,
+              children: [
+                TextWell(
+                  text: _complaint.description,
+                  placeholder: 'No description provided.',
+                ),
+              ],
+            ),
+            const SizedBox(height: GssmsSpacing.s12),
+            SectionCard(
+              title: 'Details',
+              icon: Icons.info_outline,
+              children: [
+                InfoRow(label: 'Reference ID', value: _complaint.reference),
+                if (department != null)
+                  InfoRow(
+                    label: 'Department',
+                    value: lookupLabel(departmentOptions, department),
+                  ),
+                if (_complaint.failureDate != null)
+                  InfoRow(
+                      label: 'Failure Date',
+                      value: _displayDate(_complaint.failureDate!)),
+                if (_complaint.failureTime != null)
+                  InfoRow(
+                      label: 'Failure Time',
+                      value: _displayTime(_complaint.failureTime!)),
+                if (_complaint.complainantName != null &&
+                    _complaint.complainantName!.trim().isNotEmpty)
+                  InfoRow(
+                      label: 'Complainant',
+                      value: _complaint.complainantName),
+                InfoRow(
+                  label: 'Location',
+                  value: _complaint.locationLabel,
+                  emptyText: 'Location not set',
+                ),
+                if (_complaint.depotName != null)
+                  InfoRow(label: 'Depot', value: _complaint.depotName),
+                InfoRow(label: 'Asset', value: _complaint.assetUniqueId),
+                if (_complaint.generalAssetDescription != null &&
+                    _complaint.generalAssetDescription!.trim().isNotEmpty)
+                  InfoRow(
+                      label: 'General Asset',
+                      value: _complaint.generalAssetDescription),
+                if (_complaint.closureReason != null)
+                  InfoRow(
+                    label: 'Closure',
+                    value:
+                        '${ComplaintClosureReasons.displayName(_complaint.closureReason!)}${_complaint.closureRemarks?.isNotEmpty == true ? ' — ${_complaint.closureRemarks}' : ''}',
+                  ),
+              ],
+            ),
+            const SizedBox(height: GssmsSpacing.s12),
             SectionCard(
               title: 'Evidence Photos (${_complaint.photos.length}/5)',
               icon: Icons.camera_alt_outlined,
@@ -610,6 +633,23 @@ class _ComplaintDetailScreenState extends ConsumerState<ComplaintDetailScreen> {
     );
   }
 }
+
+/// `2026-12-14` -> `14 Dec 2026`; anything unparseable is shown as sent.
+String _displayDate(String value) {
+  final date = DateTime.tryParse(value);
+  return date == null ? value : DateFormat('dd MMM yyyy').format(date);
+}
+
+/// `09:00:00` -> `09:00 AM`; anything unparseable is shown as sent.
+String _displayTime(String value) {
+  final m = RegExp(r'^(\d{1,2}):(\d{2})(?::\d{2}(?:\.\d+)?)?$').firstMatch(value);
+  if (m == null) return value;
+  return DateFormat('hh:mm a').format(
+      DateTime(2000, 1, 1, int.parse(m.group(1)!), int.parse(m.group(2)!)));
+}
+
+String? _contactMethod(String? mode) =>
+    const {'PHONE': 'Phone', 'EMAIL': 'Email', 'APP': 'App'}[mode] ?? mode;
 
 class _LinkedJobWorkCard extends StatelessWidget {
   const _LinkedJobWorkCard({required this.complaint, this.onOpen});

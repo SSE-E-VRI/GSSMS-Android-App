@@ -158,7 +158,7 @@ class _ComplaintListScreenState extends ConsumerState<ComplaintListScreen> {
                         Expanded(
                           child: GssmsSearchField(
                             controller: _searchController,
-                            hintText: 'Search number, title, place',
+                            hintText: 'No., title, place',
                             onChanged: _controller.setSearchQuery,
                           ),
                         ),

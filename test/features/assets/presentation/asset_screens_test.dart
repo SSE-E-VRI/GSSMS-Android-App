@@ -92,8 +92,12 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      // Title reflects the asset's own category, not its internal id.
-      expect(find.text('CLS Panels'), findsOneWidget);
+      // Title is the asset code, not its category or internal id.
+      expect(
+          find.descendant(
+              of: find.byType(AppBar),
+              matching: find.text(testAssets[0].uniqueId)),
+          findsOneWidget);
       expect(find.text('Main Panel'), findsOneWidget);
       expect(find.text('SUNTRON'), findsOneWidget);
       // "Log Complaint for Asset" was removed — creating a complaint now
@@ -121,7 +125,7 @@ void main() {
           ),
         ),
       );
-      // No pumpAndSettle: the fetch is still pending, so there is no category
+      // No pumpAndSettle: the fetch is still pending, so there is no asset code
       // to title the screen with yet.
       await tester.pump();
 
@@ -129,7 +133,11 @@ void main() {
 
       completer.complete(testAssets[0]);
       await tester.pumpAndSettle();
-      expect(find.text('CLS Panels'), findsOneWidget);
+      expect(
+          find.descendant(
+              of: find.byType(AppBar),
+              matching: find.text(testAssets[0].uniqueId)),
+          findsOneWidget);
     });
   });
 }
