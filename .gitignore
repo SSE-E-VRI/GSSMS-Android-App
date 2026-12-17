@@ -53,3 +53,6 @@ GSSMS/
 /*.tar
 /*.patch
 /Improvement/*.zip
+
+# Generated Gradle reports
+android/build/reports/
