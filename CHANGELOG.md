@@ -10,6 +10,22 @@ so older app builds keep working.
 
 ## [Unreleased]
 
+## [0.5.0+18] - 2026-12-17
+
+### Added
+- CAMC contractor calls on complaints and contract-staff Job Work support.
+
+### Fixed
+- Closing or rejecting a complaint no longer preselects a reason; a reason must be chosen.
+- Home shows open breakdowns, and the all-clear message refers only to scheduled maintenance.
+- Forms show all required-field errors at once and scroll to the first; layouts no longer overflow at large text sizes.
+- Assets and Deficiencies reload after a failed load at startup instead of staying on "Unable to connect".
+- Empty-state, label, truncation and date/time formatting fixes from the 17 Dec field audit.
+
+### Release scope
+- Signed production APK uses the existing release certificate.
+- Includes the notifications inbox foundation as inactive code; nothing in the app uses it yet.
+
 ## [0.4.0+17] - 2026-12-09
 
 ### Added
