@@ -89,6 +89,36 @@ class ComplaintClosureReasons {
   }
 }
 
+enum CamcEligibility { unavailable, inactive, eligible, existing }
+
+/// Read-only snapshot from ComplaintSerializer. The server owns call status.
+class CamcCall extends Equatable {
+  CamcCall.fromJson(Map<String, dynamic> json)
+      : firm = asJsonString(json['firm_name_snapshot']),
+        loa = asJsonString(json['loa_number_snapshot']),
+        number = asJsonString(json['contractor_complaint_number']),
+        mode = asJsonString(json['intimation_mode']),
+        notifiedAt = asJsonDateTime(json['intimated_at']),
+        acknowledgedAt = asJsonDateTime(json['acknowledged_at']),
+        acknowledgedBy = asJsonString(json['acknowledged_by_name']),
+        arrivedAt = asJsonDateTime(json['arrived_at']),
+        restoredAt = asJsonDateTime(json['restored_at']),
+        hasOpenPause = json['pauses'] is List &&
+            (json['pauses'] as List).whereType<Map>().any((pause) =>
+                pause['cancelled'] != true && pause['ended_at'] == null),
+        restorationPending = asJsonBool(json['restoration_pending']) ?? false;
+
+  final String? firm, loa, number, mode, acknowledgedBy;
+  final DateTime? notifiedAt, acknowledgedAt, arrivedAt, restoredAt;
+  final bool restorationPending, hasOpenPause;
+
+  @override
+  List<Object?> get props => [
+        firm, loa, number, mode, notifiedAt, acknowledgedAt,
+        acknowledgedBy, arrivedAt, restoredAt, restorationPending, hasOpenPause,
+      ];
+}
+
 /// A complaint as `ComplaintSerializer` returns it (SSOT §10.1).
 ///
 /// Dual-status: [status] is the persisted `record_status`; [effectiveStatus]
@@ -118,6 +148,7 @@ class Complaint extends Equatable {
     this.failureTime,
     this.complainantName,
     this.closureReason,
+    this.camcCall,
     this.closureRemarks,
     this.closedByName,
     this.closedAt,
@@ -165,6 +196,7 @@ class Complaint extends Equatable {
 
   /// Direct close/reject audit (close action only, never PATCH).
   final String? closureReason;
+  final CamcCall? camcCall;
   final String? closureRemarks;
   final String? closedByName;
   final DateTime? closedAt;
@@ -253,6 +285,11 @@ class Complaint extends Equatable {
       failureTime: asJsonString(json['failure_time']),
       complainantName: asJsonString(json['complainant_name']),
       closureReason: asJsonString(json['closure_reason']),
+      camcCall: switch (json['camc_call']) {
+        final Map<String, dynamic> call when call.isNotEmpty =>
+          CamcCall.fromJson(call),
+        _ => null,
+      },
       closureRemarks: asJsonString(json['closure_remarks']),
       closedByName: asJsonString(json['closed_by_name']),
       closedAt: parseDate(json['closed_at']),
@@ -268,12 +305,17 @@ class Complaint extends Equatable {
 
   /// Local copy after a successful conversion, before the next refresh
   /// brings the server's `wo_*` fields.
-  Complaint markConverted({int? workOrderId}) {
+  Complaint markConverted({int? workOrderId}) =>
+      _copy(converted: true, workOrderId: workOrderId);
+
+  Complaint withCamcCall(CamcCall call) => _copy(call: call);
+
+  Complaint _copy({bool converted = false, int? workOrderId, CamcCall? call}) {
     return Complaint(
       id: id,
       title: title,
       description: description,
-      status: ComplaintStatus.converted,
+      status: converted ? ComplaintStatus.converted : status,
       effectiveStatus: effectiveStatus,
       department: department,
       stationId: stationId,
@@ -292,11 +334,12 @@ class Complaint extends Equatable {
       failureTime: failureTime,
       complainantName: complainantName,
       closureReason: closureReason,
+      camcCall: call ?? camcCall,
       closureRemarks: closureRemarks,
       closedByName: closedByName,
       closedAt: closedAt,
       createdAt: createdAt,
-      isConverted: true,
+      isConverted: converted || isConverted,
       workOrderId: workOrderId ?? this.workOrderId,
       workOrderStatus: workOrderStatus,
       workOrderTicketNumber: workOrderTicketNumber,
@@ -329,6 +372,7 @@ class Complaint extends Equatable {
         failureTime,
         complainantName,
         closureReason,
+        camcCall,
         closureRemarks,
         closedByName,
         closedAt,

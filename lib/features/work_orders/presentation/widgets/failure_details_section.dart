@@ -18,6 +18,8 @@ class FailureDetailsSection extends StatelessWidget {
     this.onRestoredTimeChanged,
     this.breakdownTime,
     this.failureCodeOptions = const [],
+    this.showFailureCode = true,
+    this.showRestoredTime = true,
     this.enabled = true,
     this.failureCodeError,
     this.restoredTimeError,
@@ -31,6 +33,8 @@ class FailureDetailsSection extends StatelessWidget {
   final ValueChanged<DateTime?>? onRestoredTimeChanged;
   final DateTime? breakdownTime;
   final List<FailureCodeOption> failureCodeOptions;
+  final bool showFailureCode;
+  final bool showRestoredTime;
   final bool enabled;
   final String? failureCodeError;
   final String? restoredTimeError;
@@ -140,125 +144,130 @@ class FailureDetailsSection extends StatelessWidget {
           const SizedBox(height: GssmsSpacing.s12),
         ],
 
-        // Failure Code Dropdown
-        DropdownButtonFormField<int?>(
-          key: const Key('failure_code_dropdown'),
-          initialValue: selectedCode,
-          isExpanded: true,
-          decoration: InputDecoration(
-            labelText: requiresFailureDetails
-                ? 'Failure Code *'
-                : 'Failure Code',
-            errorText: failureCodeError,
-            helperText:
-                'Equipment failure cause category and classification code.',
-            helperMaxLines: 2,
-            isDense: true,
-          ),
-          items: [
-            const DropdownMenuItem<int?>(
-              value: null,
-              child: Text('-- Select Failure Code --'),
-            ),
-            ...failureCodeOptions.map(
-              (fc) => DropdownMenuItem<int?>(
-                key: Key('failure_code_option_${fc.id}'),
-                value: fc.id,
-                child: Text(
-                  fc.label,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ),
-          ],
-          onChanged: enabled
-              ? (val) => onFailureCodeChanged?.call(val)
-              : null,
-        ),
-        const SizedBox(height: GssmsSpacing.s16),
-
-        // Restored Time Header + "Set to Now" Button
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              requiresFailureDetails ? 'RESTORED TIME *' : 'RESTORED TIME',
-              style: theme.textTheme.labelMedium?.copyWith(
-                fontWeight: FontWeight.bold,
-                color: restoredTimeError != null
-                    ? theme.colorScheme.error
-                    : tokens.textSecondary,
-              ),
-            ),
-            if (enabled)
-              TextButton.icon(
-                key: const Key('set_to_now_button'),
-                onPressed: () => onRestoredTimeChanged?.call(DateTime.now()),
-                icon: const Icon(Icons.access_time, size: 16),
-                label: const Text('Set to Now'),
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: GssmsSpacing.s8,
-                    vertical: GssmsSpacing.s4,
-                  ),
-                  visualDensity: VisualDensity.compact,
-                ),
-              ),
-          ],
-        ),
-        const SizedBox(height: GssmsSpacing.s4),
-
-        // Restored Time Picker Field
-        InkWell(
-          key: const Key('restored_time_picker'),
-          onTap: enabled ? () => _pickRestoredDateTime(context) : null,
-          borderRadius: BorderRadius.circular(GssmsRadius.r8),
-          child: InputDecorator(
+        if (showFailureCode) ...[
+          // Failure Code Dropdown
+          DropdownButtonFormField<int?>(
+            key: const Key('failure_code_dropdown'),
+            initialValue: selectedCode,
+            isExpanded: true,
             decoration: InputDecoration(
+              labelText: requiresFailureDetails
+                  ? 'Failure Code *'
+                  : 'Failure Code',
+              errorText: failureCodeError,
+              helperText: failureCodeOptions.isEmpty && requiresFailureDetails
+                  ? 'No active failure codes available for this record.'
+                  : 'Equipment failure cause category and classification code.',
+              helperMaxLines: 2,
               isDense: true,
-              errorText: restoredTimeError,
-              suffixIcon: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (restoredTime != null && enabled)
-                    IconButton(
-                      key: const Key('clear_restored_time_button'),
-                      icon: const Icon(Icons.clear, size: 18),
-                      tooltip: 'Clear restored time',
-                      onPressed: () => onRestoredTimeChanged?.call(null),
-                    ),
-                  const Padding(
-                    padding: EdgeInsets.only(right: 12),
-                    child: Icon(Icons.calendar_today_outlined, size: 20),
+            ),
+            items: [
+              const DropdownMenuItem<int?>(
+                value: null,
+                child: Text('-- Select Failure Code --'),
+              ),
+              ...failureCodeOptions.map(
+                (fc) => DropdownMenuItem<int?>(
+                  key: Key('failure_code_option_${fc.id}'),
+                  value: fc.id,
+                  child: Text(
+                    fc.label,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                ],
+                ),
               ),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(GssmsRadius.r8),
-              ),
-            ),
-            child: Text(
-              restoredTime != null
-                  ? _dateTimeFormat.format(restoredTime!)
-                  : 'Select restored date & time',
-              style: restoredTime != null
-                  ? theme.textTheme.bodyMedium
-                  : theme.textTheme.bodyMedium?.copyWith(
-                      color: theme.hintColor,
-                    ),
-            ),
+            ],
+            onChanged: enabled && failureCodeOptions.isNotEmpty
+                ? (val) => onFailureCodeChanged?.call(val)
+                : null,
           ),
-        ),
+          if (showRestoredTime) const SizedBox(height: GssmsSpacing.s16),
+        ],
 
-        const SizedBox(height: GssmsSpacing.s4),
-        Text(
-          breakdownTime != null
-              ? 'Breakdown occurred: ${_dateTimeFormat.format(breakdownTime!)}'
-              : 'Timestamp when asset was returned to operational service.',
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: tokens.textSecondary,
+        if (showRestoredTime) ...[
+          // Restored Time Header + "Set to Now" Button
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                requiresFailureDetails ? 'RESTORED TIME *' : 'RESTORED TIME',
+                style: theme.textTheme.labelMedium?.copyWith(
+                  fontWeight: FontWeight.bold,
+                  color: restoredTimeError != null
+                      ? theme.colorScheme.error
+                      : tokens.textSecondary,
+                ),
+              ),
+              if (enabled)
+                TextButton.icon(
+                  key: const Key('set_to_now_button'),
+                  onPressed: () => onRestoredTimeChanged?.call(DateTime.now()),
+                  icon: const Icon(Icons.access_time, size: 16),
+                  label: const Text('Set to Now'),
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: GssmsSpacing.s8,
+                      vertical: GssmsSpacing.s4,
+                    ),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                ),
+            ],
           ),
-        ),
+          const SizedBox(height: GssmsSpacing.s4),
+
+          // Restored Time Picker Field
+          InkWell(
+            key: const Key('restored_time_picker'),
+            onTap: enabled ? () => _pickRestoredDateTime(context) : null,
+            borderRadius: BorderRadius.circular(GssmsRadius.r8),
+            child: InputDecorator(
+              decoration: InputDecoration(
+                isDense: true,
+                errorText: restoredTimeError,
+                suffixIcon: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (restoredTime != null && enabled)
+                      IconButton(
+                        key: const Key('clear_restored_time_button'),
+                        icon: const Icon(Icons.clear, size: 18),
+                        tooltip: 'Clear restored time',
+                        onPressed: () => onRestoredTimeChanged?.call(null),
+                      ),
+                    const Padding(
+                      padding: EdgeInsets.only(right: 12),
+                      child: Icon(Icons.calendar_today_outlined, size: 20),
+                    ),
+                  ],
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(GssmsRadius.r8),
+                ),
+              ),
+              child: Text(
+                restoredTime != null
+                    ? _dateTimeFormat.format(restoredTime!)
+                    : 'Select restored date & time',
+                style: restoredTime != null
+                    ? theme.textTheme.bodyMedium
+                    : theme.textTheme.bodyMedium?.copyWith(
+                        color: theme.hintColor,
+                      ),
+              ),
+            ),
+          ),
+
+          const SizedBox(height: GssmsSpacing.s4),
+          Text(
+            breakdownTime != null
+                ? 'Breakdown occurred: ${_dateTimeFormat.format(breakdownTime!)}'
+                : 'Timestamp when asset was returned to operational service.',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: tokens.textSecondary,
+            ),
+          ),
+        ],
       ],
     );
   }

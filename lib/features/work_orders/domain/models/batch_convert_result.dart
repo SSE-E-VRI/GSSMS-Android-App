@@ -51,7 +51,7 @@ class BatchItemResult extends Equatable {
 }
 
 /// Response shape shared by the batch-conversion endpoints
-/// (create_from_complaints, create_from_inspections,
+/// (create_from_complaints,
 /// create_batch_work_orders, create_rectification).
 class BatchConvertResult extends Equatable {
   const BatchConvertResult({

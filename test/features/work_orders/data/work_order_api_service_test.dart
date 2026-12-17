@@ -244,6 +244,43 @@ void main() {
       await apiService.submitLine(55, {'line_id': 12, 'value': '230V'});
     });
 
+    test('completeRecord POSTs the failure code and restored time when both are supplied', () async {
+      final restoredTime = DateTime(2026, 11, 30, 10, 15);
+      dio.httpClientAdapter = MockAdapter((options) async {
+        expect(options.path, '/api/v1/maintenance/records/55/complete/');
+        expect(options.method, 'POST');
+        final data = options.data as Map<String, dynamic>;
+        expect(data['technician_name'], 'Test User');
+        expect(data['failure_code'], 3);
+        expect(data['restored_time'], restoredTime.toUtc().toIso8601String());
+        return _json({'status': 'completed'}, 200);
+      });
+
+      await apiService.completeRecord(
+        55,
+        technicianName: 'Test User',
+        remarks: 'All readings within limits.',
+        failureCode: 3,
+        restoredTime: restoredTime,
+      );
+    });
+
+    test('completeRecord omits failure code and restored time when absent', () async {
+      dio.httpClientAdapter = MockAdapter((options) async {
+        expect(options.path, '/api/v1/maintenance/records/55/complete/');
+        final data = options.data as Map<String, dynamic>;
+        expect(data.containsKey('failure_code'), isFalse);
+        expect(data.containsKey('restored_time'), isFalse);
+        return _json({'status': 'completed'}, 200);
+      });
+
+      await apiService.completeRecord(
+        55,
+        technicianName: 'Test User',
+        remarks: 'All readings within limits.',
+      );
+    });
+
     test('createWorkOrder POSTs /api/v1/maintenance/work-orders/ with payload', () async {
       dio.httpClientAdapter = MockAdapter((options) async {
         expect(options.path, '/api/v1/maintenance/work-orders/');

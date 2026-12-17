@@ -523,6 +523,7 @@ class ChecklistController extends Notifier<ChecklistState> {
   ChecklistController(this.arg);
 
   final int arg;
+  ({String path, String remarks})? _savedCompletionProof;
 
   @override
   ChecklistState build() {
@@ -829,11 +830,14 @@ class ChecklistController extends Notifier<ChecklistState> {
     String? supervisorName,
     String? proofJpegPath,
     String? otherStaff,
+    int? failureCode,
+    DateTime? restoredTime,
   }) async {
     final current = state;
-    if (current is! ChecklistLoaded) return false;
+    if (current is! ChecklistLoaded || current.isSubmitting) return false;
 
-    if (remarks.trim().length < minCompletionRemarksLength) {
+    final closingRemarks = remarks.trim();
+    if (closingRemarks.length < minCompletionRemarksLength) {
       state = current.copyWith(
         errorMessage:
             'Closing remarks must be at least $minCompletionRemarksLength characters.',
@@ -841,16 +845,32 @@ class ChecklistController extends Notifier<ChecklistState> {
       return false;
     }
 
+    final isContractStaff =
+        sessionFromAuth(ref.read(authControllerProvider))?.isContractStaff ==
+            true;
+    final savedProof = isContractStaff ? _savedCompletionProof : null;
+    final proofAlreadyUploaded =
+        savedProof != null && savedProof.path == proofJpegPath;
+    final proofToUpload = proofAlreadyUploaded ? null : proofJpegPath;
+
     state = current.copyWith(isSubmitting: true);
     try {
       var evidenceOutcome = MutationOutcome.synced;
-      if (proofJpegPath != null || otherStaff != null) {
+      if (proofToUpload != null ||
+          otherStaff != null ||
+          (proofAlreadyUploaded && savedProof.remarks != closingRemarks)) {
         evidenceOutcome = await _repository.uploadEvidence(
           arg,
-          proofJpegPath: proofJpegPath,
-          remarks: remarks.trim(),
+          proofJpegPath: proofToUpload,
+          remarks: closingRemarks,
           otherStaff: otherStaff,
         );
+        if (isContractStaff &&
+            proofJpegPath != null &&
+            evidenceOutcome == MutationOutcome.synced) {
+          // Evidence is saved separately and survives a rejected completion.
+          _savedCompletionProof = (path: proofJpegPath, remarks: closingRemarks);
+        }
       }
 
       // If the proof is waiting in the outbox, completion must wait behind
@@ -859,10 +879,13 @@ class ChecklistController extends Notifier<ChecklistState> {
       final completeOutcome = await _repository.completeMaintenanceRecord(
         arg,
         technicianName: technicianName,
-        remarks: remarks.trim(),
+        remarks: closingRemarks,
         supervisorName: supervisorName,
+        failureCode: failureCode,
+        restoredTime: restoredTime,
         queueOnly: evidenceOutcome == MutationOutcome.queued,
       );
+      _savedCompletionProof = null;
       state = ChecklistCompleted(
         queued: completeOutcome == MutationOutcome.queued,
       );

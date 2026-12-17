@@ -26,6 +26,7 @@ import 'package:gssms_mobile/features/work_orders/presentation/controllers/work_
 import 'package:gssms_mobile/features/work_orders/presentation/work_order_navigation.dart';
 import 'package:gssms_mobile/features/work_orders/presentation/work_order_status_style.dart';
 import 'package:intl/intl.dart';
+import 'package:gssms_mobile/features/complaints/presentation/screens/camc_call_dialog.dart';
 
 /// Detail workspace for one reported breakdown, plus the Convert to Job
 /// Work action web offers from the same place.
@@ -80,6 +81,18 @@ class _ComplaintDetailScreenState extends ConsumerState<ComplaintDetailScreen> {
     } finally {
       if (mounted) setState(() => _loadingDetail = false);
     }
+  }
+
+  Future<void> _editCall() async {
+    if (_busy || _loadingDetail) return;
+    final saved = await showDialog<CamcCall>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => CamcCallDialog(complaint: _complaint),
+    );
+    if (!mounted || saved == null) return;
+    setState(() => _complaint = _complaint.withCamcCall(saved));
+    _snack('Contractor call saved.');
   }
 
   void _snack(String message) {
@@ -327,6 +340,12 @@ class _ComplaintDetailScreenState extends ConsumerState<ComplaintDetailScreen> {
     final session = sessionOf(ref);
     final tokens = context.gssms;
     final textTheme = Theme.of(context).textTheme;
+    final call = _complaint.camcCall;
+    final canWriteCall = canRecordCamc(session, _complaint);
+    final eligibility = canWriteCall && call == null &&
+            _complaint.assetId != null && _complaint.failureDate != null
+        ? ref.watch(camcEligibilityProvider(_complaint.id))
+        : null;
     final department = _complaint.department;
     final departmentOptions = department == null
         ? null
@@ -426,6 +445,63 @@ class _ComplaintDetailScreenState extends ConsumerState<ComplaintDetailScreen> {
               ],
             ),
             const SizedBox(height: GssmsSpacing.s12),
+            if (eligibility != null)
+              eligibility.when(
+                loading: () => const LinearProgressIndicator(),
+                error: (error, stack) => TextButton(
+                  onPressed: () => ref.invalidate(camcEligibilityProvider(_complaint.id)),
+                  child: const Text('Retry contractor eligibility check'),
+                ),
+                data: (value) => switch (value) {
+                  CamcEligibility.existing => TextButton(
+                    onPressed: _loadingDetail ? null : _refreshDetail,
+                    child: const Text('Contractor call already recorded. Refresh details'),
+                  ),
+                  CamcEligibility.unavailable => const SizedBox.shrink(),
+                  CamcEligibility.inactive => const Text('Contractor inactive. Handle this breakdown departmentally.'),
+                  CamcEligibility.eligible => OutlinedButton(
+                    onPressed: _busy || _loadingDetail ? null : _editCall,
+                    child: const Text('Record contractor call'),
+                  ),
+                },
+              ),
+            if (call != null) ...[
+              SectionCard(
+                title: 'CAMC contractor call',
+                icon: Icons.phone_in_talk_outlined,
+                children: [
+                  InfoRow(label: 'Firm', value: call.firm),
+                  InfoRow(label: 'LOA', value: call.loa),
+                  InfoRow(label: 'Contractor reference', value: call.number),
+                  InfoRow(label: 'Contact method', value: call.mode),
+                  if (call.notifiedAt != null)
+                    InfoRow(label: 'Notified', value: _dateFormat.format(call.notifiedAt!)),
+                  if (call.notifiedAt != null || call.acknowledgedAt != null)
+                    InfoRow(
+                      label: 'Acknowledged',
+                      value: call.acknowledgedAt == null
+                          ? 'Not yet'
+                          : _dateFormat.format(call.acknowledgedAt!),
+                    ),
+                  if (call.acknowledgedBy != null)
+                    InfoRow(label: 'Acknowledged by', value: call.acknowledgedBy),
+                  if (call.arrivedAt != null)
+                    InfoRow(label: 'Arrived', value: _dateFormat.format(call.arrivedAt!)),
+                  if (call.restoredAt != null)
+                    InfoRow(label: 'Restored', value: _dateFormat.format(call.restoredAt!)),
+                  if (call.restorationPending)
+                    const Text('Restoration time not recorded yet'),
+                  if (call.hasOpenPause)
+                    const Text('End the open pause on the web before recording restoration.'),
+                  if (canWriteCall)
+                    OutlinedButton(
+                      onPressed: _busy || _loadingDetail ? null : _editCall,
+                      child: const Text('Update contractor call'),
+                    ),
+                ],
+              ),
+              const SizedBox(height: GssmsSpacing.s12),
+            ],
             SectionCard(
               title: 'Evidence Photos (${_complaint.photos.length}/5)',
               icon: Icons.camera_alt_outlined,

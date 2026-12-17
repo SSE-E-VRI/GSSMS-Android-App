@@ -29,6 +29,7 @@ import 'package:gssms_mobile/features/work_orders/presentation/widgets/checklist
 import 'package:gssms_mobile/features/work_orders/presentation/widgets/checklist_group_header.dart';
 import 'package:gssms_mobile/features/work_orders/presentation/widgets/checklist_header.dart';
 import 'package:gssms_mobile/features/work_orders/presentation/widgets/checklist_line_card.dart';
+import 'package:gssms_mobile/features/work_orders/presentation/widgets/failure_details_section.dart';
 import 'package:gssms_mobile/features/work_orders/presentation/widgets/group_evidence_strip.dart';
 import 'package:gssms_mobile/features/work_orders/presentation/widgets/replace_asset_sheet.dart';
 import 'package:gssms_mobile/features/work_orders/presentation/widgets/replace_component_sheet.dart';
@@ -782,6 +783,10 @@ class _CompletionSheetState extends ConsumerState<_CompletionSheet> {
   EvidenceFile? _proof;
   bool _capturing = false;
   bool _checkedOutBySupervisor = true;
+  int? _selectedFailureCode;
+  DateTime? _selectedRestoredTime;
+  String? _failureCodeError;
+  String? _restoredTimeError;
 
   @override
   void initState() {
@@ -842,9 +847,20 @@ class _CompletionSheetState extends ConsumerState<_CompletionSheet> {
     final state = ref.watch(checklistControllerProvider(widget.recordId));
     final isSubmitting = state is ChecklistLoaded && state.isSubmitting;
     final outstanding = state is ChecklistLoaded ? state.remainingRequired : 0;
+    final record = state is ChecklistLoaded ? state.record : null;
     final isContractStaff =
         sessionFromAuth(ref.watch(authControllerProvider))?.isContractStaff ==
             true;
+    final requiresFailureDetails =
+        isContractStaff && (record?.requiresFailureDetails ?? false);
+    final missingFailureCode =
+        requiresFailureDetails && record?.workOrderFailureCode == null;
+    final missingRestoredTime =
+        requiresFailureDetails && record?.workOrderRestoredTime == null;
+    final needsAnyFailureDetail = missingFailureCode || missingRestoredTime;
+    final scopedOptions = record?.failureCodeOptions ?? const [];
+    final optionsUnavailable = missingFailureCode && scopedOptions.isEmpty;
+    final serverError = state is ChecklistLoaded ? state.errorMessage : null;
     final textTheme = Theme.of(context).textTheme;
     final tokens = context.gssms;
 
@@ -941,6 +957,50 @@ class _CompletionSheetState extends ConsumerState<_CompletionSheet> {
                 contentPadding: EdgeInsets.zero,
                 controlAffinity: ListTileControlAffinity.leading,
               ),
+              if (needsAnyFailureDetail) ...[
+                const SizedBox(height: GssmsSpacing.s12),
+                FailureDetailsSection(
+                  key: const Key('completion_failure_details_section'),
+                  assetCriticality: record?.assetCriticality,
+                  requiresFailureDetails: true,
+                  failureCode: _selectedFailureCode,
+                  onFailureCodeChanged: (val) => setState(() {
+                    _selectedFailureCode = val;
+                    _failureCodeError = null;
+                  }),
+                  restoredTime: _selectedRestoredTime,
+                  onRestoredTimeChanged: (val) => setState(() {
+                    _selectedRestoredTime = val;
+                    _restoredTimeError = null;
+                  }),
+                  failureCodeOptions: scopedOptions,
+                  showFailureCode: missingFailureCode,
+                  showRestoredTime: missingRestoredTime,
+                  enabled: !isSubmitting,
+                  failureCodeError: _failureCodeError,
+                  restoredTimeError: _restoredTimeError,
+                ),
+                if (optionsUnavailable) ...[
+                  const SizedBox(height: GssmsSpacing.s8),
+                  const _SheetNotice(
+                    key: Key('completion_failure_codes_unavailable'),
+                    tone: GssmsTone.danger,
+                    icon: Icons.error_outline,
+                    text: 'No active failure codes are available for this '
+                        'record. Refresh the checklist or contact your '
+                        'administrator.',
+                  ),
+                ],
+              ],
+              if (serverError != null) ...[
+                const SizedBox(height: GssmsSpacing.s12),
+                _SheetNotice(
+                  key: const Key('completion_server_error'),
+                  tone: GssmsTone.danger,
+                  icon: Icons.error_outline,
+                  text: serverError,
+                ),
+              ],
               const SizedBox(height: GssmsSpacing.s16),
               SizedBox(
                 height: GssmsSize.primaryAction,
@@ -950,7 +1010,8 @@ class _CompletionSheetState extends ConsumerState<_CompletionSheet> {
                     backgroundColor: tokens.success.solid,
                     foregroundColor: tokens.success.onSolid,
                   ),
-                  onPressed: isSubmitting ? null : _submit,
+                  onPressed:
+                      isSubmitting || optionsUnavailable ? null : _submit,
                   icon: isSubmitting
                       ? const SizedBox(
                           height: 18,
@@ -1068,6 +1129,15 @@ class _CompletionSheetState extends ConsumerState<_CompletionSheet> {
       }
       return;
     }
+    // A retry starts clean: the previous attempt's field errors are stale once
+    // the technician resubmits. The selected values themselves are kept so a
+    // rejected attempt never makes them re-enter the compliance data.
+    if (_failureCodeError != null || _restoredTimeError != null) {
+      setState(() {
+        _failureCodeError = null;
+        _restoredTimeError = null;
+      });
+    }
     final formOk = _formKey.currentState?.validate() ?? false;
     // Commit typed-but-not-added text before validating the remarks.
     final entries = _remarksKey.currentState?.commitPending() ?? const [];
@@ -1084,6 +1154,31 @@ class _CompletionSheetState extends ConsumerState<_CompletionSheet> {
     final isContractStaff =
         sessionFromAuth(ref.read(authControllerProvider))?.isContractStaff ==
             true;
+    final current = ref.read(checklistControllerProvider(widget.recordId));
+    final record = current is ChecklistLoaded ? current.record : null;
+    final requiresFailureDetails =
+        isContractStaff && (record?.requiresFailureDetails ?? false);
+    final missingFailureCode =
+        requiresFailureDetails && record?.workOrderFailureCode == null;
+    final missingRestoredTime =
+        requiresFailureDetails && record?.workOrderRestoredTime == null;
+
+    if (missingFailureCode) {
+      if ((record?.failureCodeOptions ?? const []).isEmpty) {
+        setState(() => _failureCodeError =
+            'No active failure codes are available for this record.');
+        return;
+      }
+      if (_selectedFailureCode == null) {
+        setState(() => _failureCodeError = 'Select a failure code.');
+        return;
+      }
+    }
+    if (missingRestoredTime && _selectedRestoredTime == null) {
+      setState(() => _restoredTimeError = 'Select restored date & time.');
+      return;
+    }
+
     final otherStaff = _otherStaffController.text.trim();
     final ok = await ref
         .read(checklistControllerProvider(widget.recordId).notifier)
@@ -1092,10 +1187,39 @@ class _CompletionSheetState extends ConsumerState<_CompletionSheet> {
           remarks: remarks,
           proofJpegPath: _proof?.path,
           otherStaff: isContractStaff || otherStaff.isEmpty ? null : otherStaff,
+          failureCode: missingFailureCode ? _selectedFailureCode : null,
+          restoredTime: missingRestoredTime ? _selectedRestoredTime : null,
         );
 
-    if (ok && mounted) Navigator.of(context).pop();
+    if (ok && mounted) {
+      Navigator.of(context).pop();
+      return;
+    }
+    if (!mounted) return;
+    final after = ref.read(checklistControllerProvider(widget.recordId));
+    if (after is ChecklistLoaded && after.errorMessage != null) {
+      // The controller prefixes the raw API message; show the backend's own
+      // actionable text on the field it names (complete_task returns
+      // {"failure_code": …} / {"restored_time": …} or INVALID_FAILURE_CODE).
+      final detail = _completionErrorText(after.errorMessage!);
+      final lower = detail.toLowerCase();
+      setState(() {
+        if (missingFailureCode && lower.contains('failure code')) {
+          _failureCodeError = detail;
+        }
+        if (missingRestoredTime && lower.contains('restored time')) {
+          _restoredTimeError = detail;
+        }
+      });
+    }
   }
+
+  static const String _completionErrorPrefix = 'Failed to complete execution: ';
+
+  String _completionErrorText(String message) => message.startsWith(
+          _completionErrorPrefix)
+      ? message.substring(_completionErrorPrefix.length)
+      : message;
 }
 
 /// Asks for the reason the server requires to un-check a group after
@@ -1152,7 +1276,7 @@ class _ReasonDialogState extends State<_ReasonDialog> {
 
 class _SheetNotice extends StatelessWidget {
   const _SheetNotice(
-      {required this.tone, required this.icon, required this.text});
+      {super.key, required this.tone, required this.icon, required this.text});
 
   final GssmsTone tone;
   final IconData icon;

@@ -151,6 +151,8 @@ void main() {
           technicianName: any(named: 'technicianName'),
           remarks: any(named: 'remarks'),
           supervisorName: any(named: 'supervisorName'),
+          failureCode: any(named: 'failureCode'),
+          restoredTime: any(named: 'restoredTime'),
           idempotencyKey: any(named: key))).thenThrow(_timeout());
       final outcome = await repo.completeMaintenanceRecord(5,
           technicianName: 'T', remarks: 'All work completed fine');
@@ -159,6 +161,8 @@ void main() {
               technicianName: any(named: 'technicianName'),
               remarks: any(named: 'remarks'),
               supervisorName: any(named: 'supervisorName'),
+              failureCode: any(named: 'failureCode'),
+              restoredTime: any(named: 'restoredTime'),
               idempotencyKey: captureAny(named: key)))
           .captured
           .single as String?;
@@ -198,6 +202,8 @@ void main() {
           technicianName: any(named: 'technicianName'),
           remarks: any(named: 'remarks'),
           supervisorName: any(named: 'supervisorName'),
+          failureCode: any(named: 'failureCode'),
+          restoredTime: any(named: 'restoredTime'),
           idempotencyKey: any(named: key))).thenAnswer((_) async {});
       await repo.completeMaintenanceRecord(5,
           technicianName: 'T', remarks: 'All work completed fine');
@@ -205,6 +211,8 @@ void main() {
               technicianName: any(named: 'technicianName'),
               remarks: any(named: 'remarks'),
               supervisorName: any(named: 'supervisorName'),
+              failureCode: any(named: 'failureCode'),
+              restoredTime: any(named: 'restoredTime'),
               idempotencyKey: captureAny(named: key)))
           .captured
           .single;

@@ -275,7 +275,6 @@ void main() {
       // converted (held/cancelled via Job Works) — no conversion path.
       expect(find.byKey(const Key('convert_to_work_order_button')),
           findsNothing);
-      verifyNever(() => mockRepo.convertToWorkOrder(any()));
     });
 
     testWidgets(
@@ -555,7 +554,6 @@ void main() {
       // Owner decision 2026-10-02: no conversion path for point-less legacy.
       expect(find.byKey(const Key('convert_to_work_order_button')),
           findsNothing);
-      verifyNever(() => mockRepo.convertToWorkOrder(any()));
       await tester.scrollUntilVisible(
         find.textContaining('held/cancelled via Job Works'),
         200,

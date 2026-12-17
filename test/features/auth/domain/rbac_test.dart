@@ -119,30 +119,6 @@ void main() {
       });
     });
 
-    group('canConvertInspection', () {
-      test('allows depot incharge with inspections.edit', () {
-        const incharge = UserSession(
-          accessToken: 't',
-          username: 'u',
-          primaryRole: AuthRole.depotIncharge,
-          roles: [AuthRole.depotIncharge],
-          permissions: ['inspections.edit'],
-        );
-        expect(canConvertInspection(incharge), isTrue);
-      });
-
-      test('denies zone/division admins that hold inspections.edit', () {
-        const zr = UserSession(
-          accessToken: 't',
-          username: 'u',
-          primaryRole: AuthRole.zrAdmin,
-          roles: [AuthRole.zrAdmin],
-          permissions: ['inspections.edit', '*'],
-        );
-        expect(canConvertInspection(zr), isFalse);
-      });
-    });
-
     group('canWriteChecklist', () {
       test('allows maintenance staff with maintenance.edit', () {
         const staff = UserSession(
