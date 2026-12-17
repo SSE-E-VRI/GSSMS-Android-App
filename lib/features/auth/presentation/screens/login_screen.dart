@@ -190,7 +190,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             if (authState.code == 'SIGN_OUT_FAILED')
               TextButton.icon(
                 key: const Key('retry_sign_out'),
-                onPressed: () => ref.read(authControllerProvider.notifier).logout(),
+                // Session-expiry cleanup preserved the offline queue: retry that
+                // same cleanup rather than logout(), which wipes the queue.
+                onPressed: () => ref
+                    .read(authControllerProvider.notifier)
+                    .retrySessionSignOut(),
                 icon: const Icon(Icons.logout),
                 label: const Text('Retry sign-out'),
               ),

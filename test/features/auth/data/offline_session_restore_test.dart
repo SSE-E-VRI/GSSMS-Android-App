@@ -145,6 +145,16 @@ void main() {
     expect(await cache.getCacheOwnerUserId(), 1);
   });
 
+  test('backend 5xx at startup falls back to offline mode (MOB-06)', () async {
+    await signIn();
+    clock = clock.add(const Duration(hours: 1));
+    when(() => api.refreshToken(any())).thenAnswer((_) async => throw const AuthException(
+        'The service is temporarily unavailable. Please try again.',
+        code: 'SERVICE_UNAVAILABLE'));
+    final session = await repository().restoreSession();
+    expect(session?.isOffline, isTrue);
+  });
+
   test('logout removes protected snapshot', () async {
     await signIn();
     await repository().logout();

@@ -92,6 +92,11 @@ class WorkOrderListController extends Notifier<WorkOrderListState> {
     required DateTime? dateTo,
     required OrgScopeSelection scope,
   }) async {
+    final isContractStaff =
+        (sessionFromAuth(ref.read(authControllerProvider)) ??
+                ref.read(authRepositoryProvider).currentSession)
+            ?.isContractStaff ==
+        true;
     final seq = ++_requestSeq;
     try {
       final orders = await _repository.fetchWorkOrders(
@@ -101,6 +106,7 @@ class WorkOrderListController extends Notifier<WorkOrderListState> {
         divisionId: scope.divisionId,
         depotId: scope.depotId,
         stationId: scope.stationId,
+        assignedToMe: isContractStaff,
       );
       if (seq != _requestSeq) return;
       state = WorkOrderListLoaded(
@@ -287,6 +293,15 @@ class WorkOrderDetailController extends Notifier<WorkOrderDetailState> {
   /// detail state, ignoring failures of either.
   Future<void> loadActionsAndAudit() async {
     var actionsUnavailableOffline = false;
+    final session = sessionFromAuth(ref.read(authControllerProvider)) ??
+        ref.read(authRepositoryProvider).currentSession;
+    final fetchAuditFuture =
+        canAccessDestination(session, AppDestination.workOrderAudit)
+            ? _repository
+                .fetchAudit(arg)
+                .then<Object?>((v) => v)
+                .catchError((_) => null)
+            : Future<Object?>.value(null);
     final results = await Future.wait([
       _repository
           .fetchAllowedActions(arg)
@@ -296,10 +311,7 @@ class WorkOrderDetailController extends Notifier<WorkOrderDetailState> {
                 classifyApiFailure(error) == ApiFailureKind.network;
             return null;
           }),
-      _repository
-          .fetchAudit(arg)
-          .then<Object?>((v) => v)
-          .catchError((_) => null),
+      fetchAuditFuture,
     ]);
 
     final current = state;
@@ -511,6 +523,7 @@ class ChecklistController extends Notifier<ChecklistState> {
   ChecklistController(this.arg);
 
   final int arg;
+  ({String path, String remarks})? _savedCompletionProof;
 
   @override
   ChecklistState build() {
@@ -518,6 +531,30 @@ class ChecklistController extends Notifier<ChecklistState> {
   }
 
   IWorkOrderRepository get _repository => ref.read(workOrderRepositoryProvider);
+
+  Future<void> refreshCheckoutState() async {
+    final before = state;
+    if (before is! ChecklistLoaded || before.savingGroupKeys.isNotEmpty) return;
+    try {
+      final fresh = await _repository.fetchMaintenanceRecord(arg);
+      if (!ref.mounted || !identical(state, before)) return;
+      final byId = {for (final line in fresh.lines) line.id: line};
+      state = before.copyWith(record: before.record.copyWith(
+        lines: before.record.lines.map((line) {
+          final remote = byId[line.id];
+          return remote == null ? line : line.copyWith(
+            checkedOut: remote.checkedOut,
+            checkoutSource: remote.checkoutSource,
+            excluded: remote.excluded,
+            exclusionReason: remote.exclusionReason,
+            applicability: remote.applicability,
+          );
+        }).toList(),
+      ));
+    } catch (_) {
+      // Retain confirmed state when the server is unavailable.
+    }
+  }
 
   Future<void> loadRecord() async {
     state = const ChecklistLoading();
@@ -793,11 +830,14 @@ class ChecklistController extends Notifier<ChecklistState> {
     String? supervisorName,
     String? proofJpegPath,
     String? otherStaff,
+    int? failureCode,
+    DateTime? restoredTime,
   }) async {
     final current = state;
-    if (current is! ChecklistLoaded) return false;
+    if (current is! ChecklistLoaded || current.isSubmitting) return false;
 
-    if (remarks.trim().length < minCompletionRemarksLength) {
+    final closingRemarks = remarks.trim();
+    if (closingRemarks.length < minCompletionRemarksLength) {
       state = current.copyWith(
         errorMessage:
             'Closing remarks must be at least $minCompletionRemarksLength characters.',
@@ -805,16 +845,32 @@ class ChecklistController extends Notifier<ChecklistState> {
       return false;
     }
 
+    final isContractStaff =
+        sessionFromAuth(ref.read(authControllerProvider))?.isContractStaff ==
+            true;
+    final savedProof = isContractStaff ? _savedCompletionProof : null;
+    final proofAlreadyUploaded =
+        savedProof != null && savedProof.path == proofJpegPath;
+    final proofToUpload = proofAlreadyUploaded ? null : proofJpegPath;
+
     state = current.copyWith(isSubmitting: true);
     try {
       var evidenceOutcome = MutationOutcome.synced;
-      if (proofJpegPath != null || otherStaff != null) {
+      if (proofToUpload != null ||
+          otherStaff != null ||
+          (proofAlreadyUploaded && savedProof.remarks != closingRemarks)) {
         evidenceOutcome = await _repository.uploadEvidence(
           arg,
-          proofJpegPath: proofJpegPath,
-          remarks: remarks.trim(),
+          proofJpegPath: proofToUpload,
+          remarks: closingRemarks,
           otherStaff: otherStaff,
         );
+        if (isContractStaff &&
+            proofJpegPath != null &&
+            evidenceOutcome == MutationOutcome.synced) {
+          // Evidence is saved separately and survives a rejected completion.
+          _savedCompletionProof = (path: proofJpegPath, remarks: closingRemarks);
+        }
       }
 
       // If the proof is waiting in the outbox, completion must wait behind
@@ -823,10 +879,13 @@ class ChecklistController extends Notifier<ChecklistState> {
       final completeOutcome = await _repository.completeMaintenanceRecord(
         arg,
         technicianName: technicianName,
-        remarks: remarks.trim(),
+        remarks: closingRemarks,
         supervisorName: supervisorName,
+        failureCode: failureCode,
+        restoredTime: restoredTime,
         queueOnly: evidenceOutcome == MutationOutcome.queued,
       );
+      _savedCompletionProof = null;
       state = ChecklistCompleted(
         queued: completeOutcome == MutationOutcome.queued,
       );

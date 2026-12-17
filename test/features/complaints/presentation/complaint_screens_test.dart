@@ -93,7 +93,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Breakdowns'), findsOneWidget);
-      expect(find.text('Search number, title, place'), findsOneWidget);
+      expect(find.text('No., title, place'), findsOneWidget);
       expect(find.byKey(const Key('complaint_filters_button')), findsOneWidget);
       expect(find.text('Transformer Leakage'), findsOneWidget);
       expect(find.text('#1'), findsOneWidget);
@@ -149,7 +149,7 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      expect(find.text('Converted'), findsOneWidget);
+      expect(find.text('In Progress'), findsOneWidget);
       expect(find.text('Station Master'), findsOneWidget);
       expect(find.text('Job Work JW-2026-101 · In Progress'), findsOneWidget);
     });
@@ -188,6 +188,7 @@ void main() {
             username: 'user',
             primaryRole: role,
             roles: [role],
+            depotId: 42,
             permissions: const ['complaints.view', 'complaints.delete'],
             scope: const OrgScope(level: OrgScopeLevel.depot),
           );
@@ -196,10 +197,16 @@ void main() {
         WidgetTester tester,
         AuthRole role, {
         ComplaintStatus status = ComplaintStatus.open,
+        CamcCall? call,
+        int? depot,
       }) async {
         final complaint = Complaint(
           id: 1,
           title: 'Transformer Leakage',
+          camcCall: call,
+          depotId: depot,
+          assetId: 8,
+          failureDate: '2020-01-01',
           status: status,
           stationName: 'VRI',
         );
@@ -221,6 +228,70 @@ void main() {
         );
         await tester.pumpAndSettle();
       }
+
+      testWidgets('own depot incharge records notification then arrival and restoration',
+          (tester) async {
+        when(() => mockRepo.camcEligibility(1))
+            .thenAnswer((_) async => CamcEligibility.eligible);
+        final writes = <Map<String, dynamic>>[];
+        for (final update in [false, true]) {
+          when(() => mockRepo.saveCamcCall(1, any(), update: update))
+              .thenAnswer((invocation) async {
+            writes.add(invocation.positionalArguments[1] as Map<String, dynamic>);
+            return CamcCall.fromJson({for (final write in writes) ...write});
+          });
+        }
+        await pumpDetail(tester, AuthRole.depotIncharge, depot: 42);
+        Future<void> tap(String label) async {
+          final target = find.text(label);
+          await tester.ensureVisible(target);
+          await tester.tap(target);
+          await tester.pumpAndSettle();
+        }
+        await tap('Record contractor call');
+        await tester.tap(find.text('Now').first);
+        await tester.pumpAndSettle();
+        await tap('Save call');
+        expect(writes.single.keys, ['intimated_at']);
+        await tap('Update contractor call');
+        await tester.tap(find.text('Now').first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Now'));
+        await tester.pumpAndSettle();
+        await tap('Save call');
+        expect(writes.last.keys, ['arrived_at', 'restored_at']);
+        expect(find.text('Restored'), findsOneWidget);
+      });
+
+      testWidgets('another depot and depot users have no call write actions',
+          (tester) async {
+        final call = CamcCall.fromJson({'firm_name_snapshot': 'Depot Services'});
+        await pumpDetail(tester, AuthRole.depotIncharge, depot: 19, call: call);
+        expect(find.text('Update contractor call'), findsNothing);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await pumpDetail(tester, AuthRole.depotUser, depot: 42, call: call);
+        expect(find.text('Update contractor call'), findsNothing);
+      });
+
+      testWidgets('shows contractor status and retains the snapshot on conversion',
+          (tester) async {
+        final complaint = Complaint.fromJson(const {
+          'id': 1,
+          'title': 'Transformer Leakage',
+          'camc_call': {
+            'firm_name_snapshot': 'Depot Services',
+            'intimated_at': '2026-12-15T09:00:00Z',
+            'restoration_pending': true,
+          },
+        });
+        expect(complaint.camcCall!.notifiedAt!.isUtc, isFalse);
+        await pumpDetail(tester, AuthRole.depotIncharge,
+            call: complaint.markConverted().camcCall);
+        expect(find.text('CAMC contractor call'), findsOneWidget);
+        expect(find.text('Depot Services'), findsOneWidget);
+        expect(find.text('Not yet'), findsOneWidget);
+        expect(find.text('Restoration time not recorded yet'), findsOneWidget);
+      });
 
       testWidgets('is hidden for DEPOT_INCHARGE even with complaints.delete',
           (tester) async {

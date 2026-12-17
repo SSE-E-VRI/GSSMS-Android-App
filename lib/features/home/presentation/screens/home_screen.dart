@@ -5,6 +5,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/profile_avatar.dart';
 import '../../../../core/widgets/status_chip.dart';
 import '../../../assets/presentation/asset_scan_flow.dart';
+import '../../../assets/presentation/controllers/asset_controllers.dart';
 import '../../../assets/presentation/screens/asset_list_screen.dart';
 import '../../../auth/domain/models/auth_role.dart';
 import '../../../auth/domain/models/user_session.dart';
@@ -13,6 +14,8 @@ import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../../auth/presentation/controllers/auth_state.dart';
 import '../../../auth/presentation/screens/user_profile_screen.dart';
 import '../../../auth/presentation/widgets/sign_out_confirmation.dart';
+import '../../../camc_breakdowns/presentation/controllers/camc_breakdown_controllers.dart';
+import '../../../camc_breakdowns/presentation/screens/camc_breakdown_list_screen.dart';
 import '../../../complaints/presentation/screens/complaint_list_screen.dart';
 import '../../../dashboard/presentation/controllers/dashboard_controller.dart';
 import '../../../dashboard/presentation/controllers/dashboard_state.dart';
@@ -71,18 +74,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       if (!mounted) return;
       if (!widget.autoLoadData) return;
       final session = sessionFromAuth(ref.read(authControllerProvider)) ?? widget.session;
-      if (sessionAllows(session, 'maintenance.view')) {
+      if (canAccessDestination(session, AppDestination.work) &&
+          sessionAllows(session, 'maintenance.view')) {
         ref.read(workOrderListControllerProvider.notifier).fetchWorkOrders();
+      }
+      if (canAccessDestination(session, AppDestination.schedules)) {
         ref.read(dashboardControllerProvider.notifier).loadDashboard();
       }
     });
-  }
-
-  static bool _showEnergyPlaceholder(UserSession session) {
-    if (session.primaryRole == AuthRole.ebBillClerk) return true;
-    if (session.roles.contains(AuthRole.ebBillClerk)) return true;
-    if (session.permissions.contains('*')) return false;
-    return session.permissions.any((p) => p.startsWith('energy.'));
   }
 
   void _open(Widget screen) {
@@ -100,11 +99,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       ),
     ];
 
-    final hasWork = sessionAllows(session, 'maintenance.view') ||
-        sessionAllows(session, 'complaints.view') ||
-        sessionAllows(session, 'inspections.view');
-
-    if (hasWork) {
+    if (canAccessDestination(session, AppDestination.work)) {
       list.add(
         _NavDestinationItem(
           key: const Key('nav_work'),
@@ -116,7 +111,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       );
     }
 
-    if (sessionAllows(session, 'assets.view')) {
+    if (canAccessDestination(session, AppDestination.assets)) {
       list.add(
         const _NavDestinationItem(
           key: Key('nav_assets'),
@@ -170,6 +165,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 setState(() {
                   _currentIndex = index;
                 });
+                // Tabs are built at launch (IndexedStack), so a fetch that
+                // failed during startup would otherwise greet the user with
+                // a stale error the first time they open Assets.
+                if (destinations[index].key == const Key('nav_assets') &&
+                    ref.read(assetListControllerProvider) is AssetListError) {
+                  ref.read(assetListControllerProvider.notifier).fetchAssets();
+                }
               },
               destinations: destinations
                   .map(
@@ -199,7 +201,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ),
         actions: [
           _buildHeaderProfile(context, currentSession),
-          if (currentSession.hasPermission('maintenance.view'))
+          if (canAccessDestination(currentSession, AppDestination.notifications))
             IconButton(
               key: const Key('home_notifications_button'),
               icon: const Icon(Icons.notifications_outlined),
@@ -220,13 +222,21 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           Expanded(
             child: RefreshIndicator(
               onRefresh: () async {
-                if (currentSession.hasPermission('maintenance.view')) {
-                  await Future.wait([
-                    ref
-                        .read(workOrderListControllerProvider.notifier)
-                        .fetchWorkOrders(forceRefresh: true),
-                    ref.read(dashboardControllerProvider.notifier).loadDashboard(),
-                  ]);
+                final futures = <Future<void>>[];
+                if (canAccessDestination(currentSession, AppDestination.work) &&
+                    sessionAllows(currentSession, 'maintenance.view')) {
+                  futures.add(ref
+                      .read(workOrderListControllerProvider.notifier)
+                      .fetchWorkOrders(forceRefresh: true));
+                }
+                if (canAccessDestination(
+                    currentSession, AppDestination.schedules)) {
+                  futures.add(ref
+                      .read(dashboardControllerProvider.notifier)
+                      .loadDashboard());
+                }
+                if (futures.isNotEmpty) {
+                  await Future.wait(futures);
                 }
               },
               child: SingleChildScrollView(
@@ -241,11 +251,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     _buildAttentionSection(context, currentSession),
                     // 3. Quick Actions
                     _buildQuickActionsSection(context, currentSession),
-                    const SizedBox(height: GssmsSpacing.s24),
-                    // 4. Operational Modules (long-tail grid)
-                    const _HomeSectionLabel('OPERATIONAL MODULES'),
-                    const SizedBox(height: GssmsSpacing.s8),
-                    _buildModulesGrid(context, currentSession),
+                    if (_hasAnyOperationalModule(currentSession) ||
+                        !canAccessDestination(
+                            currentSession, AppDestination.work)) ...[
+                      const SizedBox(height: GssmsSpacing.s24),
+                      // 4. Operational Modules (long-tail grid)
+                      const _HomeSectionLabel('OPERATIONAL MODULES'),
+                      const SizedBox(height: GssmsSpacing.s8),
+                      _buildModulesGrid(context, currentSession),
+                    ],
                   ],
                 ),
               ),
@@ -261,12 +275,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   Widget _buildAttentionSection(BuildContext context, UserSession session) {
-    return _AttentionSection(session: session, onOpen: _open);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (canAccessDestination(session, AppDestination.camcBreakdowns))
+          _CamcAttentionCard(onOpen: _open),
+        _AttentionSection(session: session, onOpen: _open),
+      ],
+    );
   }
 
   Widget _buildQuickActionsSection(BuildContext context, UserSession session) {
-    final canScan = sessionAllows(session, 'assets.view');
-    final canWork = sessionAllows(session, 'maintenance.view');
+    final canScan = canAccessDestination(session, AppDestination.scanAsset);
+    final canWork = canAccessDestination(session, AppDestination.work);
     if (!canScan && !canWork) return const SizedBox.shrink();
 
     final iconColor = context.gssms.link;
@@ -370,6 +391,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
   }
 
+  static bool _hasAnyOperationalModule(UserSession session) {
+    return canAccessDestination(session, AppDestination.dashboard) ||
+        canAccessDestination(session, AppDestination.maintenance) ||
+        canAccessDestination(session, AppDestination.complaints) ||
+        canAccessDestination(session, AppDestination.inspections) ||
+        canAccessDestination(session, AppDestination.deficiencies) ||
+        canAccessDestination(session, AppDestination.assets) ||
+        canAccessDestination(session, AppDestination.reports) ||
+        canAccessDestination(session, AppDestination.energy);
+  }
+
   Widget _buildModulesGrid(BuildContext context, UserSession session) {
     final modules = <Widget>[];
 
@@ -391,7 +423,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       ));
     }
 
-    if (sessionAllows(session, 'dashboard.view')) {
+    if (canAccessDestination(session, AppDestination.dashboard)) {
       add(
         key: const Key('module_dashboard'),
         title: 'Dashboard',
@@ -402,7 +434,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       );
     }
 
-    if (sessionAllows(session, 'maintenance.view')) {
+    if (canAccessDestination(session, AppDestination.maintenance)) {
       add(
         key: const Key('module_maintenance'),
         title: 'Maintenance',
@@ -413,7 +445,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       );
     }
 
-    if (sessionAllows(session, 'complaints.view')) {
+    if (canAccessDestination(session, AppDestination.complaints)) {
       add(
         key: const Key('module_complaints'),
         title: 'Breakdowns',
@@ -424,7 +456,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       );
     }
 
-    if (sessionAllows(session, 'inspections.view')) {
+    if (canAccessDestination(session, AppDestination.inspections)) {
       add(
         key: const Key('module_inspections'),
         title: 'Inspections',
@@ -435,7 +467,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       );
     }
 
-    if (canViewDeficiencyModule(session)) {
+    if (canAccessDestination(session, AppDestination.deficiencies)) {
       add(
         key: const Key('module_deficiencies'),
         title: 'Deficiencies',
@@ -446,7 +478,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       );
     }
 
-    if (sessionAllows(session, 'assets.view')) {
+    if (canAccessDestination(session, AppDestination.assets)) {
       add(
         key: const Key('module_assets'),
         title: 'Assets',
@@ -457,18 +489,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       );
     }
 
-    if (sessionAllows(session, 'reports.view')) {
+    if (canAccessDestination(session, AppDestination.reports)) {
       add(
         key: const Key('module_reports'),
         title: 'Reports & Audit',
-        subtitle: 'Maintenance register & audit trail',
+        subtitle: 'Completed Job Works register',
         icon: Icons.description_outlined,
         color: AppTheme.moduleReports,
         screen: const ReportsScreen(),
       );
     }
 
-    if (_showEnergyPlaceholder(session)) {
+    if (canAccessDestination(session, AppDestination.energy)) {
       add(
         key: const Key('module_energy'),
         title: 'Energy & Solar',
@@ -480,6 +512,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }
 
     if (modules.isEmpty) {
+      if (canAccessDestination(session, AppDestination.work)) {
+        return const SizedBox.shrink();
+      }
       return const _InfoPanel(
         icon: Icons.lock_outline,
         tone: GssmsTone.neutral,
@@ -653,6 +688,38 @@ class _MyWorkSection extends ConsumerWidget {
   }
 }
 
+/// Contract staff only: "N CAMC breakdowns to acknowledge". Hidden at zero,
+/// while loading, and when the call fails (offline / error).
+class _CamcAttentionCard extends ConsumerWidget {
+  const _CamcAttentionCard({required this.onOpen});
+
+  final void Function(Widget screen) onOpen;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final count = ref.watch(camcUnacknowledgedCountProvider) ?? 0;
+    if (count <= 0) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: GssmsSpacing.s20),
+      child: InkWell(
+        key: const Key('home_camc_attention_card'),
+        borderRadius: BorderRadius.circular(GssmsRadius.r12),
+        onTap: () => onOpen(const CamcBreakdownListScreen()),
+        child: _InfoPanel(
+          icon: Icons.build_circle_outlined,
+          tone: GssmsTone.warning,
+          tinted: true,
+          emphasize: true,
+          message: count == 1
+              ? '1 CAMC breakdown to acknowledge'
+              : '$count CAMC breakdowns to acknowledge',
+          action: const Icon(Icons.chevron_right),
+        ),
+      ),
+    );
+  }
+}
+
 class _AttentionSection extends ConsumerWidget {
   const _AttentionSection({required this.session, required this.onOpen});
 
@@ -661,6 +728,12 @@ class _AttentionSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (!canAccessDestination(session, AppDestination.schedules)) {
+      if (canAccessDestination(session, AppDestination.work)) {
+        return _ContractJobWorksSection(onOpen: onOpen);
+      }
+      return const SizedBox.shrink();
+    }
     final totalAttention = ref.watch(
       dashboardControllerProvider.select((dashboardState) {
         // A failed load must not read as "nothing needs attention": report
@@ -705,6 +778,23 @@ class _AttentionSection extends ConsumerWidget {
         ),
       );
     }
+    // Open breakdowns are not schedules, so they are counted separately:
+    // without this the panel said everything was up to date while
+    // breakdowns were waiting.
+    final canComplaints =
+        canAccessDestination(session, AppDestination.complaints);
+    final openBreakdowns = !canComplaints
+        ? 0
+        : ref.watch(
+            dashboardControllerProvider.select((dashboardState) {
+              final loaded = dashboardState is DashboardError
+                  ? dashboardState.previousLoaded
+                  : dashboardState;
+              return loaded is DashboardLoaded
+                  ? loaded.summary.stats.openComplaintCount
+                  : 0;
+            }),
+          );
     final needsAttention = totalAttention > 0;
 
     return Padding(
@@ -714,23 +804,126 @@ class _AttentionSection extends ConsumerWidget {
         children: [
           const _HomeSectionLabel('ATTENTION REQUIRED'),
           const SizedBox(height: GssmsSpacing.s8),
-          _InfoPanel(
-            icon: needsAttention
-                ? Icons.warning_amber_rounded
-                : Icons.check_circle_outline,
-            tone: needsAttention ? GssmsTone.warning : GssmsTone.success,
-            tinted: needsAttention,
-            emphasize: needsAttention,
-            message: needsAttention
-                ? _attentionMessage(overdueCount, totalAttention - overdueCount)
-                : 'All scheduled maintenance and items are up to date.',
-            action: needsAttention && sessionAllows(session, 'dashboard.view')
-                ? TextButton(
-                    onPressed: () => onOpen(const DashboardScreen()),
-                    child: const Text('Review'),
-                  )
-                : null,
+          if (needsAttention || openBreakdowns == 0)
+            _InfoPanel(
+              icon: needsAttention
+                  ? Icons.warning_amber_rounded
+                  : Icons.check_circle_outline,
+              tone: needsAttention ? GssmsTone.warning : GssmsTone.success,
+              tinted: needsAttention,
+              emphasize: needsAttention,
+              message: needsAttention
+                  ? _attentionMessage(
+                      overdueCount, totalAttention - overdueCount)
+                  : 'No scheduled maintenance is overdue or due this week.',
+              action: needsAttention && sessionAllows(session, 'dashboard.view')
+                  ? TextButton(
+                      onPressed: () => onOpen(const DashboardScreen()),
+                      child: const Text('Review'),
+                    )
+                  : null,
+            ),
+          if (openBreakdowns > 0) ...[
+            if (needsAttention) const SizedBox(height: GssmsSpacing.s8),
+            _InfoPanel(
+              key: const Key('home_open_breakdowns_panel'),
+              icon: Icons.report_problem_outlined,
+              tone: GssmsTone.warning,
+              tinted: true,
+              emphasize: true,
+              message: openBreakdowns == 1
+                  ? '1 open breakdown'
+                  : '$openBreakdowns open breakdowns',
+              action: TextButton(
+                onPressed: () => onOpen(const ComplaintListScreen()),
+                child: const Text('Review'),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Shown in place of [_AttentionSection] when schedule attention is refused
+/// (contract staff per S8-2), reusing [workOrderListControllerProvider]
+/// (`GET /api/v1/staff-workorders/`).
+class _ContractJobWorksSection extends ConsumerWidget {
+  const _ContractJobWorksSection({required this.onOpen});
+
+  final void Function(Widget screen) onOpen;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final listState = ref.watch(workOrderListControllerProvider);
+    final tokens = context.gssms;
+    final textTheme = Theme.of(context).textTheme;
+
+    if (listState is WorkOrderListLoading) {
+      return const Padding(
+        padding: EdgeInsets.only(bottom: GssmsSpacing.s20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _HomeSectionLabel('MY JOB WORKS'),
+            SizedBox(height: GssmsSpacing.s8),
+            _InfoPanel(
+              icon: Icons.hourglass_empty_outlined,
+              tone: GssmsTone.neutral,
+              message: 'Loading assigned job works...',
+            ),
+          ],
+        ),
+      );
+    }
+
+    final workOrders = listState is WorkOrderListLoaded
+        ? listState.workOrders
+        : const <WorkOrder>[];
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: GssmsSpacing.s20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Expanded(child: _HomeSectionLabel('MY JOB WORKS')),
+              TextButton(
+                onPressed: () => onOpen(const WorkOrderListScreen()),
+                child: const Text('View All'),
+              ),
+            ],
           ),
+          const SizedBox(height: GssmsSpacing.s8),
+          if (workOrders.isEmpty)
+            const _InfoPanel(
+              icon: Icons.assignment_outlined,
+              tone: GssmsTone.neutral,
+              message: 'No assigned AMC job works.',
+            )
+          else
+            for (final wo in workOrders.take(5))
+              Card(
+                margin: const EdgeInsets.only(bottom: GssmsSpacing.s8),
+                child: ListTile(
+                  title: Text(
+                    wo.displayTitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.titleSmall,
+                  ),
+                  subtitle: Text(
+                    '${wo.displayReference} • ${wo.stationName ?? wo.depotName ?? 'Location not set'}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.bodySmall?.copyWith(color: tokens.textSecondary),
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => onOpen(WorkOrderDetailScreen(workOrderId: wo.id)),
+                ),
+              ),
         ],
       ),
     );
@@ -771,6 +964,7 @@ class _HomeSectionLabel extends StatelessWidget {
 /// Single-row status panel: tone icon + message + optional trailing action.
 class _InfoPanel extends StatelessWidget {
   const _InfoPanel({
+    super.key,
     required this.icon,
     required this.tone,
     required this.message,

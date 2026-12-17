@@ -131,7 +131,8 @@ class _MaintenanceScreenState extends ConsumerState<MaintenanceScreen> {
                 ),
               ),
               const SizedBox(height: 12),
-              _buildComplianceCard(fallback.summary.stats.complianceRate),
+              _buildComplianceCard(fallback.summary.stats.complianceRate,
+                  fallback.summary.stats.totalWorkOrders),
               const SizedBox(height: 16),
               StatusDonutChart(
                 title: 'Job Work Distribution',
@@ -177,7 +178,7 @@ class _MaintenanceScreenState extends ConsumerState<MaintenanceScreen> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            _buildComplianceCard(stats.complianceRate),
+            _buildComplianceCard(stats.complianceRate, stats.totalWorkOrders),
             const SizedBox(height: 16),
             StatusDonutChart(
               title: 'Job Work Distribution',
@@ -194,12 +195,15 @@ class _MaintenanceScreenState extends ConsumerState<MaintenanceScreen> {
     return const Center(child: CircularProgressIndicator());
   }
 
-  Widget _buildComplianceCard(double rate) {
+  Widget _buildComplianceCard(double rate, int totalJobWorks) {
+    final noData = totalJobWorks == 0 && rate == 0;
     final palette = rate >= 80 ? context.gssms.success : context.gssms.warning;
     final textTheme = Theme.of(context).textTheme;
     return Semantics(
       container: true,
-      label: 'Maintenance compliance rate ${rate.toStringAsFixed(1)} percent',
+      label: noData
+          ? 'Maintenance compliance rate: no Job Works yet'
+          : 'Maintenance compliance rate ${rate.toStringAsFixed(1)} percent',
       child: Container(
         padding: const EdgeInsets.all(GssmsSpacing.s16),
         decoration: BoxDecoration(
@@ -219,10 +223,11 @@ class _MaintenanceScreenState extends ConsumerState<MaintenanceScreen> {
               Row(
                 children: [
                   Text(
-                    '${rate.toStringAsFixed(1)}%',
+                    noData ? '—' : '${rate.toStringAsFixed(1)}%',
                     style: textTheme.headlineSmall?.copyWith(fontSize: 32),
                   ),
                   const Spacer(),
+                  if (!noData)
                   Icon(
                     rate >= 80 ? Icons.check_circle : Icons.warning_amber_rounded,
                     color: palette.foreground,
@@ -231,6 +236,13 @@ class _MaintenanceScreenState extends ConsumerState<MaintenanceScreen> {
                 ],
               ),
               const SizedBox(height: GssmsSpacing.s8),
+              if (noData)
+                Text(
+                  'No Job Works yet, so there is nothing to measure.',
+                  style: textTheme.bodySmall
+                      ?.copyWith(color: context.gssms.textSecondary),
+                )
+              else
               ClipRRect(
                 borderRadius: BorderRadius.circular(GssmsRadius.r4),
                 child: LinearProgressIndicator(

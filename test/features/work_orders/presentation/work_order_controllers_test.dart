@@ -355,6 +355,8 @@ void main() {
             technicianName: any(named: 'technicianName'),
             remarks: any(named: 'remarks'),
             supervisorName: any(named: 'supervisorName'),
+            failureCode: any(named: 'failureCode'),
+            restoredTime: any(named: 'restoredTime'),
             queueOnly: any(named: 'queueOnly'),
           )).thenAnswer((_) async => MutationOutcome.queued);
 
@@ -386,6 +388,8 @@ void main() {
             technicianName: any(named: 'technicianName'),
             remarks: any(named: 'remarks'),
             supervisorName: any(named: 'supervisorName'),
+            failureCode: any(named: 'failureCode'),
+            restoredTime: any(named: 'restoredTime'),
             queueOnly: any(named: 'queueOnly'),
           )).thenAnswer((_) async => MutationOutcome.queued);
 
@@ -402,6 +406,8 @@ void main() {
             technicianName: 'Ramesh',
             remarks: 'All readings within limits.',
             supervisorName: null,
+            failureCode: null,
+            restoredTime: null,
             queueOnly: true,
           )).called(1);
     });

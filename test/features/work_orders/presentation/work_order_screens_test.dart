@@ -73,7 +73,7 @@ void main() {
 
       expect(find.text('Job Works'), findsOneWidget);
       expect(find.byKey(const Key('filters_button')), findsOneWidget);
-      expect(find.text('Search ticket, title, asset'), findsOneWidget);
+      expect(find.text('Ticket, title, asset'), findsOneWidget);
       expect(find.text('1 Job Work'), findsOneWidget);
       expect(find.text('WO #101'), findsOneWidget);
       expect(find.text('Monthly Transformer Inspection'), findsOneWidget);

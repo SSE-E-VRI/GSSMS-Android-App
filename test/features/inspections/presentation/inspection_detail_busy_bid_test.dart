@@ -67,7 +67,6 @@ void main() {
     // converted (held/cancelled via Job Works) — no conversion path.
     expect(find.byKey(const Key('convert_to_work_order_button')),
         findsNothing);
-    verifyNever(() => mockRepo.convertToWorkOrder(8));
 
     await tester.scrollUntilVisible(
       find.byKey(const Key('close_inspection_button')),

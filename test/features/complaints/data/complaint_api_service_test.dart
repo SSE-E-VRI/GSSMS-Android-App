@@ -42,6 +42,39 @@ void main() {
       apiService = ComplaintApiService(dio);
     });
 
+    test('CAMC does not offer duplicate calls or writes for inactive firms', () async {
+      for (final entry in {
+        CamcEligibility.existing: {'applicable': true, 'has_call': true, 'firm_active': true},
+        CamcEligibility.inactive: {'applicable': true, 'firm_active': false},
+        CamcEligibility.unavailable: {'applicable': false},
+      }.entries) {
+        dio.httpClientAdapter = MockAdapter((options) async => _json(entry.value, 200));
+        expect(await apiService.camcEligibility(7), entry.key);
+      }
+    });
+
+    test('CAMC checks eligibility and posts then patches only new milestones', () async {
+      final methods = <String>[];
+      dio.httpClientAdapter = MockAdapter((options) async {
+        methods.add(options.method);
+        if (options.method == 'GET') {
+          expect(options.path, '/api/v1/complaints/7/camc-eligibility/');
+          return _json({'applicable': true, 'firm_active': true}, 200);
+        }
+        expect(options.path, '/api/v1/complaints/7/camc-call/');
+        return _json({'id': 5, 'complaint': 7, ...options.data as Map},
+            options.method == 'POST' ? 201 : 200);
+      });
+      expect(await apiService.camcEligibility(7), CamcEligibility.eligible);
+      final call = await apiService.saveCamcCall(7,
+          {'intimated_at': '2026-01-01T01:00:00Z'}, update: false);
+      expect(call.notifiedAt, isNotNull);
+      final updated = await apiService.saveCamcCall(7,
+          {'arrived_at': '2026-01-01T02:00:00Z'}, update: true);
+      expect(updated.arrivedAt, isNotNull);
+      expect(methods, ['GET', 'POST', 'PATCH']);
+    });
+
     test('getComplaints sends exclude_status when given', () async {
       dio.httpClientAdapter = MockAdapter((options) async {
         expect(options.path, '/api/v1/complaints/');

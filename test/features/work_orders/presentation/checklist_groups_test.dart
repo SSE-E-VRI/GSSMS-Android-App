@@ -465,6 +465,8 @@ void main() {
           technicianName: any(named: 'technicianName'),
           remarks: any(named: 'remarks'),
           supervisorName: any(named: 'supervisorName'),
+          failureCode: any(named: 'failureCode'),
+          restoredTime: any(named: 'restoredTime'),
           queueOnly: any(named: 'queueOnly'),
         )).thenAnswer((_) async => MutationOutcome.synced);
     await _pump(tester, repo);
@@ -493,6 +495,8 @@ void main() {
           technicianName: any(named: 'technicianName'),
           remarks: '1. alpha\n2. beta',
           supervisorName: any(named: 'supervisorName'),
+          failureCode: any(named: 'failureCode'),
+          restoredTime: any(named: 'restoredTime'),
           queueOnly: false,
         )).called(1);
   });

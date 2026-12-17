@@ -150,10 +150,9 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
       child: Column(
         children: [
-          Row(
+          Column(
             children: [
-              Expanded(
-                child: DropdownButtonFormField<InfraFilterType>(
+              DropdownButtonFormField<InfraFilterType>(
                   key: const Key('reports_infra_type'),
                   isExpanded: true,
                   isDense: true,
@@ -175,10 +174,8 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                     ref.read(reportsControllerProvider.notifier).setInfraType(type);
                   },
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: DropdownButtonFormField<int>(
+              const SizedBox(height: 12),
+              DropdownButtonFormField<int>(
                   key: const Key('reports_infra_item'),
                   isExpanded: true,
                   isDense: true,
@@ -202,7 +199,6 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                           .read(reportsControllerProvider.notifier)
                           .setInfraId(id),
                 ),
-              ),
             ],
           ),
           const SizedBox(height: 8),

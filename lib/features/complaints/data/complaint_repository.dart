@@ -16,6 +16,9 @@ abstract class IComplaintRepository {
   });
 
   Future<Complaint> fetchComplaintById(int id);
+  Future<CamcEligibility> camcEligibility(int id);
+  Future<CamcCall> saveCamcCall(int id, Map<String, dynamic> fields,
+      {required bool update});
   Future<Complaint> createComplaint({
     required String title,
     required String description,
@@ -67,6 +70,15 @@ class ComplaintRepository implements IComplaintRepository {
       dateTo: dateTo,
     );
   }
+
+  @override
+  Future<CamcEligibility> camcEligibility(int id) =>
+      _apiService.camcEligibility(id);
+
+  @override
+  Future<CamcCall> saveCamcCall(int id, Map<String, dynamic> fields,
+          {required bool update}) =>
+      _apiService.saveCamcCall(id, fields, update: update);
 
   @override
   Future<Complaint> fetchComplaintById(int id) async {

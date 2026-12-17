@@ -1,3 +1,4 @@
+import 'package:gssms_mobile/features/work_orders/domain/models/batch_convert_result.dart';
 import 'package:equatable/equatable.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gssms_mobile/core/widgets/org_scope_filter_bar.dart';
@@ -159,7 +160,6 @@ class PendingActionsState extends Equatable {
     this.deficiencies = const [],
     this.selectedScheduleIds = const {},
     this.selectedComplaintIds = const {},
-    this.selectedInspectionIds = const {},
     this.selectedDeficiencyIds = const {},
     this.orgScope = OrgScopeSelection.empty,
     this.converting = false,
@@ -175,7 +175,6 @@ class PendingActionsState extends Equatable {
   final List<Deficiency> deficiencies;
   final Set<int> selectedScheduleIds;
   final Set<int> selectedComplaintIds;
-  final Set<int> selectedInspectionIds;
   final Set<int> selectedDeficiencyIds;
   final OrgScopeSelection orgScope;
   final bool converting;
@@ -214,7 +213,6 @@ class PendingActionsState extends Equatable {
     List<Deficiency>? deficiencies,
     Set<int>? selectedScheduleIds,
     Set<int>? selectedComplaintIds,
-    Set<int>? selectedInspectionIds,
     Set<int>? selectedDeficiencyIds,
     OrgScopeSelection? orgScope,
     bool? converting,
@@ -231,8 +229,6 @@ class PendingActionsState extends Equatable {
       deficiencies: deficiencies ?? this.deficiencies,
       selectedScheduleIds: selectedScheduleIds ?? this.selectedScheduleIds,
       selectedComplaintIds: selectedComplaintIds ?? this.selectedComplaintIds,
-      selectedInspectionIds:
-          selectedInspectionIds ?? this.selectedInspectionIds,
       selectedDeficiencyIds:
           selectedDeficiencyIds ?? this.selectedDeficiencyIds,
       orgScope: orgScope ?? this.orgScope,
@@ -253,7 +249,6 @@ class PendingActionsState extends Equatable {
         deficiencies,
         selectedScheduleIds,
         selectedComplaintIds,
-        selectedInspectionIds,
         selectedDeficiencyIds,
         orgScope,
         converting,
@@ -318,7 +313,6 @@ class PendingActionsController extends Notifier<PendingActionsState> {
         // A fresh load invalidates any selection made against the old rows.
         selectedScheduleIds: const {},
         selectedComplaintIds: const {},
-        selectedInspectionIds: const {},
         selectedDeficiencyIds: const {},
       );
     } catch (e) {
@@ -336,7 +330,6 @@ class PendingActionsController extends Notifier<PendingActionsState> {
       subFilter: f,
       selectedScheduleIds: const {},
       selectedComplaintIds: const {},
-      selectedInspectionIds: const {},
       selectedDeficiencyIds: const {},
     );
   }
@@ -363,9 +356,8 @@ class PendingActionsController extends Notifier<PendingActionsState> {
             selectedComplaintIds: toggle(state.selectedComplaintIds));
         break;
       case PendingActionTab.inspections:
-        state = state.copyWith(
-            selectedInspectionIds: toggle(state.selectedInspectionIds));
-        break;
+        // Legacy conversion is disabled. Structured notes use point actions.
+        return;
       case PendingActionTab.deficiencies:
         state = state.copyWith(
             selectedDeficiencyIds: toggle(state.selectedDeficiencyIds));
@@ -382,31 +374,32 @@ class PendingActionsController extends Notifier<PendingActionsState> {
     PendingActionTab tab, {
     bool onePerDeficiency = false,
   }) async {
-    final ids = switch (tab) {
-      PendingActionTab.schedules => state.selectedScheduleIds,
-      PendingActionTab.complaints => state.selectedComplaintIds,
-      PendingActionTab.inspections => state.selectedInspectionIds,
-      PendingActionTab.deficiencies => state.selectedDeficiencyIds,
-    };
+    final Set<int> ids;
+    final Future<BatchConvertResult> Function(List<int>) convert;
+    switch (tab) {
+      case PendingActionTab.inspections:
+        return false;
+      case PendingActionTab.schedules:
+        ids = state.selectedScheduleIds;
+        convert = (items) => ref
+            .read(maintenanceScheduleRepositoryProvider)
+            .createBatchWorkOrders(items);
+      case PendingActionTab.complaints:
+        ids = state.selectedComplaintIds;
+        convert = (items) => ref
+            .read(workOrderRepositoryProvider)
+            .createWorkOrdersFromComplaints(items);
+      case PendingActionTab.deficiencies:
+        ids = state.selectedDeficiencyIds;
+        convert = (items) => ref
+            .read(workOrderRepositoryProvider)
+            .createRectification(items, onePerDeficiency: onePerDeficiency);
+    }
     if (ids.isEmpty) return false;
 
     state = state.copyWith(converting: true, clearActionMessage: true);
     try {
-      final idList = ids.toList();
-      final result = switch (tab) {
-        PendingActionTab.schedules => await ref
-            .read(maintenanceScheduleRepositoryProvider)
-            .createBatchWorkOrders(idList),
-        PendingActionTab.complaints => await ref
-            .read(workOrderRepositoryProvider)
-            .createWorkOrdersFromComplaints(idList),
-        PendingActionTab.inspections => await ref
-            .read(workOrderRepositoryProvider)
-            .createWorkOrdersFromInspections(idList),
-        PendingActionTab.deficiencies => await ref
-            .read(workOrderRepositoryProvider)
-            .createRectification(idList, onePerDeficiency: onePerDeficiency),
-      };
+      final result = await convert(ids.toList());
       state = state.copyWith(
         converting: false,
         actionMessage: _batchMessage(tab, result),
@@ -425,7 +418,7 @@ class PendingActionsController extends Notifier<PendingActionsState> {
   /// S2: the schedules batch reports per-item outcomes — surface refusals
   /// (e.g. a blocked obligation with its ticket) instead of claiming every
   /// selected row converted. All-or-nothing tabs keep the old message.
-  String _batchMessage(PendingActionTab tab, dynamic result) {
+  String _batchMessage(PendingActionTab tab, BatchConvertResult result) {
     final created =
         '${result.count} Job Work${result.count == 1 ? '' : 's'} created.';
     if (tab != PendingActionTab.schedules) return created;

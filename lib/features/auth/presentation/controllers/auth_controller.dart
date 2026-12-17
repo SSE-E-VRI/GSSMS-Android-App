@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gssms_mobile/core/auth/session_cleanup.dart';
 import 'package:gssms_mobile/core/config/app_config.dart';
 import 'package:gssms_mobile/core/network/dio_client.dart';
+import 'package:gssms_mobile/core/push/push_navigation.dart';
+import 'package:gssms_mobile/core/push/push_registration_controller.dart';
 import 'package:gssms_mobile/core/storage/secure_storage_service.dart';
 import 'package:gssms_mobile/core/storage/offline_session_store.dart';
 import 'package:gssms_mobile/core/sync/sync_manager.dart';
@@ -44,9 +46,26 @@ final authRepositoryProvider = Provider<IAuthRepository>((ref) {
           .read(authControllerProvider.notifier)
           .handleSessionExpired(null, cleared);
     },
+    onPasswordChangeRequired: () {
+      ref.read(authControllerProvider.notifier).requirePasswordChange();
+    },
+    onSessionInvalidated: (reason, code) async {
+      var cleared = true;
+      try {
+        await repository.expireSession();
+      } catch (_) {
+        cleared = false;
+      }
+      await ref
+          .read(authControllerProvider.notifier)
+          .handleSessionExpired(reason, cleared, code);
+    },
   );
 
-  apiService = AuthApiService(dio);
+  apiService = AuthApiService(
+    dio,
+    refreshDio: DioClient.createRefreshClient(config: config),
+  );
   repository = AuthRepository(
     apiService: apiService,
     secureStorage: storage,
@@ -97,6 +116,9 @@ class AuthController extends Notifier<AuthState> {
     } on GuestExpiredException catch (e) {
       if (!identical(op, _opGenBox)) return;
       state = AuthError(e.message, code: e.code);
+    } on ContractExpiredException catch (e) {
+      if (!identical(op, _opGenBox)) return;
+      state = AuthError(e.message, code: e.code);
     } catch (_) {
       if (!identical(op, _opGenBox)) return;
       state = const Unauthenticated();
@@ -135,6 +157,30 @@ class AuthController extends Notifier<AuthState> {
     await handleSessionExpired(
         'Offline access ended. Connect and sign in again; queued work is kept.',
         cleared);
+  }
+
+  /// Complete forced password change (BR-06, D40) and unlock the app.
+  Future<void> completeForcedPasswordChange({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    final op = _opGenBox = Object();
+    final session = await _repository.changeOwnPassword(
+      currentPassword: currentPassword,
+      newPassword: newPassword,
+    );
+    if (!identical(op, _opGenBox)) return;
+    state = Authenticated(session);
+  }
+
+  /// Force password change screen when server returns 403 PASSWORD_CHANGE_REQUIRED.
+  void requirePasswordChange() {
+    if (state is Authenticated) {
+      final current = (state as Authenticated).session;
+      if (!current.mustChangePassword) {
+        state = Authenticated(current.copyWith(mustChangePassword: true));
+      }
+    }
   }
 
   /// Perform initial login with username & password
@@ -305,7 +351,7 @@ class AuthController extends Notifier<AuthState> {
 
   /// Triggered by interceptor when token refresh fails or guest access expires
   Future<void> handleSessionExpired(
-      [String? reason, bool credentialsCleared = true]) async {
+      [String? reason, bool credentialsCleared = true, String? code]) async {
     _opGenBox = Object();
     _pendingPassword = null;
     try {
@@ -313,6 +359,7 @@ class AuthController extends Notifier<AuthState> {
     } catch (_) {}
     // Surface a failed wipe (contract of clearOperationalSession): the user
     // must be able to see that prior offline data may still be on the device.
+    await _pushSignOut(expired: true);
     final wiped =
         await clearOperationalSession(ref, preserveOfflineQueue: true);
     state = AuthError(
@@ -320,8 +367,29 @@ class AuthController extends Notifier<AuthState> {
           (wiped && credentialsCleared
               ? ''
               : ' Saved credentials or offline data could not be cleared. Retry sign-out before sharing this device.'),
-      code: wiped && credentialsCleared ? 'SESSION_EXPIRED' : 'SIGN_OUT_FAILED',
+      code: wiped && credentialsCleared
+          ? (code ?? 'SESSION_EXPIRED')
+          : 'SIGN_OUT_FAILED',
     );
+  }
+
+  Future<void> _pushSignOut({required bool expired}) async {
+    try {
+      final push = ref.read(pushRegistrationProvider.notifier);
+      await (expired ? push.onSessionExpired() : push.signOut());
+    } catch (_) {}
+  }
+
+  /// Retry the credential cleanup after a session expiry whose cleanup only
+  /// partly succeeded. Keeps the offline outbox (unlike [logout]).
+  Future<void> retrySessionSignOut() async {
+    var cleared = true;
+    try {
+      await _repository.expireSession();
+    } catch (_) {
+      cleared = false;
+    }
+    await handleSessionExpired(null, cleared);
   }
 
   /// Update profile picture in current session
@@ -341,7 +409,12 @@ class AuthController extends Notifier<AuthState> {
     _opGenBox = Object();
     _pendingPassword = null;
     state = const AuthLoading('Signing out...');
+    try {
+      ref.read(pendingPushTargetProvider.notifier).clear();
+    } catch (_) {}
     var credentialsCleared = true;
+    // Unregister the push token while the access token is still valid.
+    await _pushSignOut(expired: false);
     try {
       await _repository.logout();
     } catch (_) {

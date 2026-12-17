@@ -57,10 +57,25 @@ class GuestExpiredException extends AuthException {
       : super(code: 'GUEST_EXPIRED');
 }
 
+/// Thrown when a contract-staff account has expired (HTTP 401 code: CONTRACT_EXPIRED).
+class ContractExpiredException extends AuthException {
+  const ContractExpiredException(
+      [super.message = 'Contract account access has expired.'])
+      : super(code: 'CONTRACT_EXPIRED');
+}
+
 /// Thrown when credentials or token are expired or invalid (HTTP 401).
 class UnauthorizedException extends AuthException {
   const UnauthorizedException([super.message = 'Unauthorized or session expired.'])
       : super(code: 'UNAUTHORIZED');
+}
+
+/// Thrown when the server revoked this session (`SESSION_REVOKED`, e.g. the
+/// password was reset or the user signed in elsewhere). A kind of
+/// [UnauthorizedException] so existing handlers keep working.
+class SessionRevokedException extends UnauthorizedException {
+  const SessionRevokedException()
+      : super('Your session has been revoked. Please sign in again.');
 }
 
 /// Thrown when permission is denied (HTTP 403).

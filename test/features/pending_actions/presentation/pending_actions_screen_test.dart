@@ -34,7 +34,7 @@ Widget _app(PendingActionsState state, {IWorkOrderRepository? repo}) => Provider
         if (repo != null) workOrderRepositoryProvider.overrideWithValue(repo),
         authControllerProvider.overrideWith(
           () => FakeAuthenticatedController(
-              fakeSession(permissions: repo == null ? const ['maintenance.view'] : const ['maintenance.view', 'maintenance.edit'])),
+              fakeSession(permissions: repo == null ? const ['maintenance.view', 'maintenance.create'] : const ['maintenance.view', 'maintenance.edit'])),
         ),
         pendingActionsControllerProvider
             .overrideWith(() => _FakePendingActionsController(state)),
@@ -171,6 +171,32 @@ void main() {
 
       expect(find.text('In Progress'), findsOneWidget);
       expect(find.text('In Progress (krishna)'), findsNothing);
+    });
+
+    testWidgets('depot creator can read legacy notes but cannot batch convert them',
+        (tester) async {
+      final state = PendingActionsState(
+        loading: false,
+        inspections: [
+          Inspection.fromJson(const {
+            'id': 80,
+            'title': 'Legacy note',
+            'status': 'OPEN',
+            'points_count': 0,
+          }),
+        ],
+      );
+      await tester.pumpWidget(_app(state));
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('Inspections'));
+      await tester.pumpAndSettle();
+      expect(find.text('Legacy note'), findsOneWidget);
+      expect(find.byType(Checkbox), findsNothing);
+      final controller = ProviderScope.containerOf(
+        tester.element(find.byType(PendingActionsScreen)),
+      ).read(pendingActionsControllerProvider.notifier);
+      controller.toggleSelection(PendingActionTab.inspections, 80);
+      expect(await controller.convertSelected(PendingActionTab.inspections), isFalse);
     });
 
     testWidgets('legacy inspection shows "Assigned (krishna)"',

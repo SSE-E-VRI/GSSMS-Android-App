@@ -220,7 +220,7 @@ class _DeficiencyListScreenState extends ConsumerState<DeficiencyListScreen> {
                   children: [
                     GssmsSearchField(
                       controller: _searchController,
-                      hintText: 'Search by code, finding, asset, depot…',
+                      hintText: 'Code, finding, asset, depot',
                       onChanged: _controller.setSearchQuery,
                     ),
                     const SizedBox(height: GssmsSpacing.s8),

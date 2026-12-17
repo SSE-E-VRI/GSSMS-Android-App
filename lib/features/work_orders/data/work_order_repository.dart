@@ -80,8 +80,6 @@ abstract class IWorkOrderRepository {
   Future<List<MaintenanceMaster>> fetchMaintenanceMasters();
   Future<BatchConvertResult> createWorkOrdersFromComplaints(
       List<int> complaintIds);
-  Future<BatchConvertResult> createWorkOrdersFromInspections(
-      List<int> inspectionIds);
   Future<BatchConvertResult> createRectification(
     List<int> deficiencyIds, {
     bool onePerDeficiency = false,
@@ -176,6 +174,8 @@ abstract class IWorkOrderRepository {
     required String technicianName,
     required String remarks,
     String? supervisorName,
+    int? failureCode,
+    DateTime? restoredTime,
     bool queueOnly = false,
   });
 
@@ -214,6 +214,11 @@ class WorkOrderRepository implements IWorkOrderRepository {
   final SyncManager? _syncManager;
   final UserSession? Function()? _sessionProvider;
   Future<void> _lineSaves = Future<void>.value();
+
+  static const String _contractOnlineOnlyMessage =
+      'Internet connection is required. Contract staff cannot work offline.';
+
+  bool get _isContractStaff => _sessionProvider?.call()?.isContractStaff == true;
 
   /// Same "try again later" statuses SyncManager retries automatically.
   bool _isTransientHttpFailure(dynamic e) {
@@ -383,7 +388,8 @@ class WorkOrderRepository implements IWorkOrderRepository {
 
   @override
   Future<WorkOrder> fetchWorkOrderById(int id) async {
-    if (_sessionProvider?.call()?.isOffline == true) {
+    final isContract = _isContractStaff;
+    if (!isContract && _sessionProvider?.call()?.isOffline == true) {
       final order = await _cacheService.getCachedWorkOrderDetail(id);
       if (order?.linkedRecordId == null) {
         throw const OnlineRequiredException(
@@ -394,10 +400,15 @@ class WorkOrderRepository implements IWorkOrderRepository {
     }
     try {
       final order = await _apiService.getWorkOrder(id);
-      await _cacheService.cacheWorkOrderDetail(order);
+      if (!isContract) {
+        await _cacheService.cacheWorkOrderDetail(order);
+      }
       return order;
     } catch (e) {
       if (_isNetworkException(e)) {
+        if (isContract) {
+          throw const OnlineRequiredException(_contractOnlineOnlyMessage);
+        }
         final cached = await _cacheService.getCachedWorkOrderDetail(id);
         if (cached != null) return cached;
       }
@@ -452,12 +463,6 @@ class WorkOrderRepository implements IWorkOrderRepository {
   Future<BatchConvertResult> createWorkOrdersFromComplaints(
       List<int> complaintIds) {
     return _apiService.createWorkOrdersFromComplaints(complaintIds);
-  }
-
-  @override
-  Future<BatchConvertResult> createWorkOrdersFromInspections(
-      List<int> inspectionIds) {
-    return _apiService.createWorkOrdersFromInspections(inspectionIds);
   }
 
   @override
@@ -650,6 +655,9 @@ class WorkOrderRepository implements IWorkOrderRepository {
       );
       return recordId;
     } catch (e) {
+      if (_isNetworkException(e) && _isContractStaff) {
+        throw const OnlineRequiredException(_contractOnlineOnlyMessage);
+      }
       if (_isNetworkException(e) && _syncManager != null) {
         // Queue the mutation so execution starts server-side once back
         // online, but do NOT hand back a fabricated record id — the server
@@ -696,9 +704,14 @@ class WorkOrderRepository implements IWorkOrderRepository {
         evidence: evidence,
         idempotencyKey: idempotencyKey,
       );
-      await _cacheService.cacheWorkOrderDetail(order);
+      if (!_isContractStaff) {
+        await _cacheService.cacheWorkOrderDetail(order);
+      }
       return order;
     } catch (e) {
+      if (_isNetworkException(e) && _isContractStaff) {
+        throw const OnlineRequiredException(_contractOnlineOnlyMessage);
+      }
       if (_isNetworkException(e) && _syncManager != null) {
         final normalized = status.trim().toUpperCase();
         if (normalized == 'VERIFIED' || normalized == 'CLOSED') {
@@ -713,7 +726,7 @@ class WorkOrderRepository implements IWorkOrderRepository {
           payload: {
             'status': status,
             if (status == 'TECH_COMPLETED')
-              'device_completed_at': DateTime.now().toIso8601String(),
+              'device_completed_at': DateTime.now().toUtc().toIso8601String(),
             if (remarks != null) 'remarks': remarks,
             if (checklist != null) 'checklist': checklist,
             if (evidence != null) 'evidence': evidence,
@@ -745,21 +758,27 @@ class WorkOrderRepository implements IWorkOrderRepository {
 
   @override
   Future<MaintenanceRecord> fetchMaintenanceRecord(int recordId) async {
-    if (_sessionProvider?.call()?.isOffline == true) {
+    final isContract = _isContractStaff;
+    if (!isContract && _sessionProvider?.call()?.isOffline == true) {
       return _overlayQueuedLines(await _ownedOfflineRecord(recordId));
     }
     MaintenanceRecord record;
     try {
       record = await _apiService.getMaintenanceRecord(recordId);
-      await _cacheService.cacheMaintenanceRecord(record);
+      if (!isContract) {
+        await _cacheService.cacheMaintenanceRecord(record);
+      }
     } catch (e) {
       if (_isNetworkException(e)) {
+        if (isContract) {
+          throw const OnlineRequiredException(_contractOnlineOnlyMessage);
+        }
         final cached = await _cacheService.getCachedMaintenanceRecord(recordId);
         if (cached != null) return _overlayQueuedLines(cached);
       }
       rethrow;
     }
-    return _overlayQueuedLines(record);
+    return isContract ? record : _overlayQueuedLines(record);
   }
 
   /// The cache remains server truth. Outstanding assignments are a read-time
@@ -844,7 +863,8 @@ class WorkOrderRepository implements IWorkOrderRepository {
     // requirement; a newer assignment receives its own key and payload.
     final idempotencyKey =
         'line_${recordId}_${lineId}_${DateTime.now().microsecondsSinceEpoch}';
-    if (_sessionProvider?.call()?.isOffline == true) {
+    final isContract = _isContractStaff;
+    if (!isContract && _sessionProvider?.call()?.isOffline == true) {
       final record = await _ownedOfflineRecord(recordId);
       if (_syncManager == null) {
         throw StateError('Offline saves are unavailable.');
@@ -865,11 +885,14 @@ class WorkOrderRepository implements IWorkOrderRepository {
           autoDrain: false);
       return MutationOutcome.queued;
     }
-    final owner = await _cacheService.getCacheOwnerUserId();
-    final outstanding = await _cacheService.getOutboxCommands();
+    final owner = isContract ? null : await _cacheService.getCacheOwnerUserId();
+    final outstanding = isContract
+        ? const <OutboxCommand>[]
+        : await _cacheService.getOutboxCommands();
     // Do not send a newer value directly while an older queued assignment
     // could subsequently replay over it when connectivity returns.
-    if (_syncManager != null &&
+    if (!isContract &&
+        _syncManager != null &&
         outstanding.any((c) =>
             c.ownerUserId == owner &&
             c.type == OutboxCommandType.submitLine &&
@@ -892,6 +915,9 @@ class WorkOrderRepository implements IWorkOrderRepository {
           idempotencyKey: idempotencyKey);
       return MutationOutcome.synced;
     } catch (e) {
+      if (_isNetworkException(e) && _isContractStaff) {
+        throw const OnlineRequiredException(_contractOnlineOnlyMessage);
+      }
       if (_isNetworkException(e) && _syncManager != null) {
         final cmd = OutboxCommand(
           idempotencyKey: idempotencyKey,
@@ -938,6 +964,9 @@ class WorkOrderRepository implements IWorkOrderRepository {
       );
       return MutationOutcome.synced;
     } catch (e) {
+      if (_isNetworkException(e) && _isContractStaff) {
+        throw const OnlineRequiredException(_contractOnlineOnlyMessage);
+      }
       if (_isNetworkException(e) && _syncManager != null) {
         await _enqueueDeduped(
             OutboxCommand(
@@ -977,6 +1006,8 @@ class WorkOrderRepository implements IWorkOrderRepository {
     required String technicianName,
     required String remarks,
     String? supervisorName,
+    int? failureCode,
+    DateTime? restoredTime,
     bool queueOnly = false,
   }) async {
     final syncManager = _syncManager;
@@ -995,23 +1026,34 @@ class WorkOrderRepository implements IWorkOrderRepository {
           'technician_name': technicianName,
           'remarks': remarks,
           if (supervisorName != null) 'supervisor_name': supervisorName,
+          'device_completed_at': DateTime.now().toUtc().toIso8601String(),
+          if (failureCode != null) 'failure_code': failureCode,
+          if (restoredTime != null)
+            'restored_time': restoredTime.toUtc().toIso8601String(),
         },
         createdAt: DateTime.now(),
       ));
       return MutationOutcome.queued;
     }
 
-    if (queueOnly && syncManager != null) return enqueue(syncManager);
+    if (queueOnly && !_isContractStaff && syncManager != null) {
+      return enqueue(syncManager);
+    }
     try {
       await _apiService.completeRecord(
         recordId,
         technicianName: technicianName,
         remarks: remarks,
         supervisorName: supervisorName,
+        failureCode: failureCode,
+        restoredTime: restoredTime,
         idempotencyKey: idempotencyKey,
       );
       return MutationOutcome.synced;
     } catch (e) {
+      if (_isNetworkException(e) && _isContractStaff) {
+        throw const OnlineRequiredException(_contractOnlineOnlyMessage);
+      }
       if (_isNetworkException(e) && syncManager != null) {
         return enqueue(syncManager);
       }
@@ -1034,6 +1076,9 @@ class WorkOrderRepository implements IWorkOrderRepository {
   }) async {
     final idempotencyKey =
         'line_att_${recordId}_${lineId}_${DateTime.now().millisecondsSinceEpoch}';
+    // Generated once per upload; persisted in the outbox payload and resent
+    // on every replay so the server can dedupe a lost-response retry.
+    final clientUuid = generateClientUuid();
     // Capture the provenance ONCE, here. The outbox payload is frozen with
     // these exact values, so an offline retry never re-derives source,
     // captured_at or a replacement GPS fix (audit §9.2 ME-02/ME-04).
@@ -1050,10 +1095,15 @@ class WorkOrderRepository implements IWorkOrderRepository {
         longitude: longitude,
         locationAccuracyM: locationAccuracyM,
         locationRecordedAt: locationRecordedAt,
+        clientUuid: clientUuid,
         idempotencyKey: idempotencyKey,
       );
       return LineAttachment.fromJson(data);
     } catch (e) {
+      if ((_isNetworkException(e) || _isTransientHttpFailure(e)) &&
+          _isContractStaff) {
+        throw const OnlineRequiredException(_contractOnlineOnlyMessage);
+      }
       // A transient gateway answer (the tunnel while the backend restarts)
       // is queued like a dropped connection: the outbox already treats it as
       // retryable, and the server dedupes the same bytes, so a replay can't
@@ -1068,9 +1118,10 @@ class WorkOrderRepository implements IWorkOrderRepository {
             'line_id': lineId,
             'kind': kind,
             'file_path': imagePath,
+            'client_uuid': clientUuid,
             // Frozen provenance — replayed verbatim by SyncManager.
             'source': resolvedSource,
-            if (capturedAt != null) 'captured_at': capturedAt.toIso8601String(),
+            if (capturedAt != null) 'captured_at': capturedAt.toUtc().toIso8601String(),
             if (latitude != null &&
                 longitude != null &&
                 locationAccuracyM != null &&
@@ -1078,7 +1129,7 @@ class WorkOrderRepository implements IWorkOrderRepository {
               'latitude': latitude,
               'longitude': longitude,
               'location_accuracy_m': locationAccuracyM,
-              'location_recorded_at': locationRecordedAt.toIso8601String(),
+              'location_recorded_at': locationRecordedAt.toUtc().toIso8601String(),
             },
           },
           createdAt: DateTime.now(),

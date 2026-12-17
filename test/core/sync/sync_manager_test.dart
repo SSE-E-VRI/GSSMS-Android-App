@@ -128,6 +128,42 @@ void main() {
       expect(commands[0].lastError?.contains('Conflict'), isTrue);
     });
 
+    test('401 during drain keeps the command PENDING and stops the drain (MOB-05)', () async {
+      final syncManager = container.read(syncManagerProvider.notifier);
+      DioException unauthorized() => DioException(
+            requestOptions: RequestOptions(path: '/'),
+            type: DioExceptionType.badResponse,
+            response: Response(
+              requestOptions: RequestOptions(path: '/'),
+              statusCode: 401,
+            ),
+          );
+      when(() => mockApiService.submitLine(
+            any(),
+            any(),
+            idempotencyKey: any(named: 'idempotencyKey'),
+          )).thenThrow(unauthorized());
+
+      OutboxCommand mk(String key, int id) => OutboxCommand(
+            idempotencyKey: key,
+            type: OutboxCommandType.submitLine,
+            entityId: id,
+            payload: const {'line_id': 1, 'value': '230V'},
+            createdAt: DateTime.now(),
+          );
+      await cacheService.saveOutboxCommands([mk('a', 10), mk('b', 11)]);
+      await syncManager.drainOutbox();
+
+      final commands = await cacheService.getOutboxCommands();
+      expect(commands.map((c) => c.status),
+          everyElement(OutboxCommandStatus.pending));
+      verify(() => mockApiService.submitLine(
+            any(),
+            any(),
+            idempotencyKey: any(named: 'idempotencyKey'),
+          )).called(1);
+    });
+
     test('invalidateSessionBoundWork prevents an in-flight drain from rewriting the outbox',
         () async {
       final syncManager = container.read(syncManagerProvider.notifier);

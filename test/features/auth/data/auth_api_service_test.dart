@@ -52,6 +52,60 @@ void main() {
       expect(tokens.refreshToken, 'jwt_refresh');
     });
 
+    Future<void> Function() loginFailing(int status, Object data) => () {
+          when(
+            () => mockDio.post<Map<String, dynamic>>(
+              '/api/v1/auth/login/',
+              data: {'username': 'u', 'password': 'p'},
+            ),
+          ).thenThrow(DioException(
+            requestOptions: RequestOptions(path: '/api/v1/auth/login/'),
+            response: Response(
+              requestOptions: RequestOptions(path: '/api/v1/auth/login/'),
+              statusCode: status,
+              data: data,
+            ),
+          ));
+          return apiService.login(username: 'u', password: 'p');
+        };
+
+    test('login maps list-shaped detail "Invalid credentials" to InvalidCredentialsException', () async {
+      await expectLater(
+        loginFailing(400, {'detail': ['Invalid credentials']})(),
+        throwsA(isA<InvalidCredentialsException>()
+            .having((e) => e.message, 'message', 'Invalid credentials')),
+      );
+    });
+
+    test('login lockout HTTP 429 maps to RateLimitExceededException with a clear message', () async {
+      await expectLater(
+        loginFailing(429, {'detail': 'Too many failed login attempts. Please try again later.'})(),
+        throwsA(isA<RateLimitExceededException>()),
+      );
+    });
+
+    test('OTP login TOTP_REQUIRED maps to a clear message, not a generic error', () async {
+      when(
+        () => mockDio.post<Map<String, dynamic>>(
+          '/api/v1/auth/otp/login/',
+          data: {'email': 'a@b.com', 'otp_code': '123456', 'purpose': 'LOGIN'},
+        ),
+      ).thenThrow(DioException(
+        requestOptions: RequestOptions(path: '/api/v1/auth/otp/login/'),
+        response: Response(
+          requestOptions: RequestOptions(path: '/api/v1/auth/otp/login/'),
+          statusCode: 400,
+          data: {'error': 'A TOTP code is required for this account.', 'code': 'TOTP_REQUIRED'},
+        ),
+      ));
+      await expectLater(
+        apiService.loginWithOtp(email: 'a@b.com', otp: '123456'),
+        throwsA(isA<AuthException>()
+            .having((e) => e.code, 'code', 'TOTP_REQUIRED')
+            .having((e) => e.message, 'message', contains('authenticator'))),
+      );
+    });
+
     test('login throws InvalidCredentialsException on 400 invalid password', () async {
       when(
         () => mockDio.post<Map<String, dynamic>>(
@@ -315,6 +369,35 @@ void main() {
             requestOptions: RequestOptions(path: '/api/v1/auth/login/'),
             statusCode: 502,
             data: '<html><body>502 Bad Gateway nginx/1.18</body></html>',
+          ),
+        );
+      });
+
+      for (final status in [500, 503, 504]) {
+        test('$status maps to SERVICE_UNAVAILABLE so startup can go offline',
+            () async {
+          await expectLoginThrows(
+            const AuthException(
+              'The service is temporarily unavailable. Please try again.',
+              code: 'SERVICE_UNAVAILABLE',
+            ),
+            Response(
+              requestOptions: RequestOptions(path: '/api/v1/auth/login/'),
+              statusCode: status,
+              data: {'detail': 'upstream error'},
+            ),
+          );
+        });
+      }
+
+      test('401 SESSION_REVOKED maps to SessionRevokedException (MOB-14)',
+          () async {
+        await expectLoginThrows(
+          const SessionRevokedException(),
+          Response(
+            requestOptions: RequestOptions(path: '/api/v1/auth/login/'),
+            statusCode: 401,
+            data: {'code': 'SESSION_REVOKED', 'detail': 'Session revoked'},
           ),
         );
       });

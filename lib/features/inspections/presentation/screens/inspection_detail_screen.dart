@@ -8,11 +8,9 @@ import 'package:image_picker/image_picker.dart';
 import 'package:gssms_mobile/core/network/api_error.dart';
 import 'package:gssms_mobile/core/theme/app_theme.dart';
 import 'package:gssms_mobile/core/utils/gallery_permission.dart';
-import 'package:gssms_mobile/core/utils/json_parsing.dart';
 import 'package:gssms_mobile/core/widgets/confirmation_dialog.dart';
 import 'package:gssms_mobile/core/widgets/section_card.dart';
 import 'package:gssms_mobile/core/widgets/status_chip.dart';
-import 'package:gssms_mobile/core/widgets/sticky_action_bar.dart';
 import 'package:gssms_mobile/features/auth/domain/models/auth_role.dart';
 import 'package:gssms_mobile/features/auth/domain/models/user_session.dart';
 import 'package:gssms_mobile/features/auth/domain/rbac.dart';
@@ -25,7 +23,6 @@ import 'package:gssms_mobile/features/inspections/domain/models/inspection_evide
 import 'package:gssms_mobile/features/inspections/domain/models/inspection_point.dart';
 import 'package:gssms_mobile/features/inspections/presentation/controllers/inspection_controllers.dart';
 import 'package:gssms_mobile/features/inspections/presentation/inspection_status_style.dart';
-import 'package:gssms_mobile/features/work_orders/presentation/controllers/work_order_controllers.dart';
 import 'package:gssms_mobile/features/work_orders/presentation/work_order_navigation.dart';
 import 'package:gssms_mobile/features/work_orders/presentation/work_order_status_style.dart';
 import 'package:intl/intl.dart';
@@ -40,6 +37,32 @@ const int _kMaxPointPhotos = 5;
 /// creation (JW-001/JW-002), post-JW2 breakdown escalation, and explicit
 /// close. Owner decision 2026-10-02: legacy point-less inspections are NOT
 /// converted (held/cancelled via Job Works) — no conversion path by design.
+/// Roles the server allows to disposition inspection points and create Job
+/// Works from them: SUPER_ADMIN, or a depot converter role (DEPOT_INCHARGE /
+/// DEPOT_USER) acting in the inspection's own depot.
+@visibleForTesting
+bool canOperateInspectionPoints(UserSession? session, Inspection inspection) {
+  if (session == null) return false;
+  if (session.roles.contains(AuthRole.superAdmin)) return true;
+  final converter = session.roles.any(
+      {AuthRole.depotIncharge, AuthRole.depotUser}.contains);
+  final depot = session.depotId;
+  return converter &&
+      depot != null &&
+      inspection.depotId != null &&
+      depot == inspection.depotId;
+}
+
+/// Roles the server allows to escalate an inspection point to a Work Order.
+@visibleForTesting
+bool canEscalateInspectionPoint(UserSession? session) =>
+    session != null &&
+    session.roles.any({
+      AuthRole.depotIncharge,
+      AuthRole.divAdmin,
+      AuthRole.superAdmin,
+    }.contains);
+
 class InspectionDetailScreen extends ConsumerStatefulWidget {
   const InspectionDetailScreen({super.key, required this.inspection});
 
@@ -54,12 +77,11 @@ class _InspectionDetailScreenState
     extends ConsumerState<InspectionDetailScreen> {
   late Inspection _inspection;
   bool _loadingDetail = false;
-  bool _converting = false;
   bool _closing = false;
   bool _acting = false;
   final Set<int> _selectedJw1 = {};
 
-  bool get _busy => _converting || _acting || _closing;
+  bool get _busy => _acting || _closing;
 
   static final DateFormat _dateFormat = DateFormat('dd MMM yyyy, hh:mm a');
 
@@ -100,13 +122,11 @@ class _InspectionDetailScreenState
       sessionAllows(session, 'inspections.view') &&
       sessionAllows(session, 'inspections.edit');
 
-  /// Legacy conversion gate (owner decision 2026-10-02): legacy point-less
-  /// inspections are NOT converted (held/cancelled via Job Works), so the
-  /// Convert action is never offered. Kept as always-false (rather than
-  /// deleting `_confirmConvert`/repository/API) so the backend path stays.
-  bool _canConvert(UserSession? session) {
-    return false;
-  }
+  /// Mirrors the server's operator gate for point disposition and Job Work
+  /// creation (`has_converter_role` + own depot, or SUPER_ADMIN). Other
+  /// roles would only see buttons the server answers with 403.
+  bool _canOperatePoints(UserSession? session) =>
+      canOperateInspectionPoints(session, _inspection);
 
   bool _canClose(UserSession? session) {
     if (session == null) return false;
@@ -244,43 +264,6 @@ class _InspectionDetailScreenState
         _snack('Could not upload: ${userFacingError(e)}');
       }
     });
-  }
-
-  Future<void> _confirmConvert() async {
-    if (_busy) return;
-    final confirmed = await showConfirmationDialog(
-      context,
-      title: 'Convert to Job Work?',
-      icon: Icons.build_circle_outlined,
-      message:
-          'A Job Work will be created from inspection ${_inspection.reference} '
-          'and the inspection will be marked Converted. From then on its '
-          'progress is tracked through that Job Work.',
-      confirmLabel: 'Convert',
-      confirmKey: const Key('confirm_convert_button'),
-    );
-    if (!confirmed || !mounted) return;
-
-    setState(() => _converting = true);
-    try {
-      final result = await ref
-          .read(inspectionRepositoryProvider)
-          .convertToWorkOrder(_inspection.id);
-      if (!mounted) return;
-      final workOrderId = asJsonInt(result['work_order_id']);
-      setState(() {
-        _converting = false;
-        _inspection = _inspection.markConverted(workOrderId: workOrderId);
-      });
-      _snack('Converted. A Job Work has been created.');
-      // Pull the full record so the Job Work card fills in the server
-      // ticket/status beyond the optimistic id.
-      unawaited(_refreshDetail());
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _converting = false);
-      _snack('Could not convert: ${workOrderReadableError(e)}');
-    }
   }
 
   Future<void> _closeInspection() async {
@@ -827,10 +810,15 @@ class _InspectionDetailScreenState
     ].whereType<String>().join(' ');
 
     final canEdit = _canEdit(session);
+    final canOperate = canEdit && _canOperatePoints(session);
+    final canEscalate = canEdit && canEscalateInspectionPoint(session);
     final points = inspection.points;
-    final eligibleJw1 = points
-        .where((p) => p.isEligibleForJw1(inspectionClosed: inspection.isClosed))
-        .toList();
+    final eligibleJw1 = !canOperate
+        ? <InspectionPoint>[]
+        : points
+            .where((p) =>
+                p.isEligibleForJw1(inspectionClosed: inspection.isClosed))
+            .toList();
     final closeReason = _closeBlockReason;
     final showClose = _canClose(session);
 
@@ -967,16 +955,16 @@ class _InspectionDetailScreenState
                               }
                             })
                         : null,
-                    onResolve: canEdit &&
+                    onResolve: canOperate &&
                             point.dispositionStatus ==
                                 PointDispositionStatus.assigned
                         ? () => _resolveDialog(point)
                         : null,
-                    onDispose: canEdit &&
+                    onDispose: canOperate &&
                             !point.dispositionStatus.isTerminal
                         ? () => _disposeDialog(point)
                         : null,
-                    onUnresolved: canEdit &&
+                    onUnresolved: canOperate &&
                             point.dispositionStatus ==
                                 PointDispositionStatus.assigned
                         ? () => _unresolvedDialog(point)
@@ -987,13 +975,13 @@ class _InspectionDetailScreenState
                                 PointDispositionStatus.unresolved
                         ? () => _approveJw2Dialog(point)
                         : null,
-                    onCreateJw2: canEdit &&
+                    onCreateJw2: canOperate &&
                             point.isEligibleForJw2(
                                 inspectionClosed: inspection.isClosed)
                         ? () => _createJwDialog(
                             points: [point], isJw2: true)
                         : null,
-                    onEscalate: canEdit &&
+                    onEscalate: canEscalate &&
                             point.isEligibleForEscalation(
                                 inspectionClosed: inspection.isClosed)
                         ? () => _escalateDialog(point)
@@ -1109,23 +1097,6 @@ class _InspectionDetailScreenState
           ],
         ),
       ),
-      // Owner decision 2026-10-02: no conversion — _canConvert is always false.
-      bottomNavigationBar: _canConvert(session)
-          ? StickyActionBar(
-              child: FilledButton.icon(
-                key: const Key('convert_to_work_order_button'),
-                onPressed: _busy ? null : _confirmConvert,
-                icon: _converting
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.build_circle_outlined),
-                label: Text(_converting ? 'Converting…' : 'Convert to Job Work'),
-              ),
-            )
-          : null,
     );
   }
 }

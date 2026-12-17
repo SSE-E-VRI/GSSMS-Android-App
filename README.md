@@ -26,6 +26,21 @@ Build-time defines (`--dart-define=NAME=value`):
   a current pin and a backup pin. Do not pin a `*.zrok.io` tunnel certificate;
   pin only a domain you control.
 
+Push notifications (optional): contract staff can get a phone notification for a new
+CAMC breakdown. Push is on only when all four values are given; a build without
+them has push off and behaves as before. There is no `google-services.json`.
+
+- `FCM_API_KEY`, `FCM_APP_ID`, `FCM_SENDER_ID`, `FCM_PROJECT_ID`: from the Firebase
+  project settings. `FCM_APP_ID` must be the app registered for the flavour being
+  built (package id with its `.dev` or `.staging` suffix).
+
+```powershell
+flutter build apk --release --flavor prod --dart-define=APP_ENV=prod --dart-define=FCM_API_KEY=... --dart-define=FCM_APP_ID=... --dart-define=FCM_SENDER_ID=... --dart-define=FCM_PROJECT_ID=...
+```
+
+The server must also be set up and switched on; see `docs/FIREBASE_PUSH_SETUP.md`
+in the GSSMS backend repository. Never put the service account key in this repository.
+
 Compute a pin from a certificate:
 
 ```bash
@@ -59,7 +74,7 @@ still require separate security review.
 
 ## Release candidate
 
-Current version: **0.3.10+15**: Execution forms now wait for edits made during autosave before submission or navigation. Includes 0.3.9+14: Depot Incharge sees all photo evidence (checklist, proof, inspection, deficiency), report photos print again, Breakdown form matches the web, and upload hardening; requires web/backend 1.9.17 (migration 0112) deployed first. It includes 0.3.8+13, which fixes photo uploads being rejected with 403 by the public edge (uploads are now sent encoded; see [photo upload diagnosis](docs/PHOTO_UPLOAD_DIAGNOSIS_2026-10-24.md)). It includes 0.3.7+12, a hotfix for latest offline checklist edits and pending-value restoration. The saved queue format is unchanged. Full offline reopen remains a separate follow-up; see [phone acceptance](docs/PHONE_ACCEPTANCE_2026-10-24.md). Includes the existing separate Job Work cancellation and due-period skip requests. The matching backend still requires maintenance migration 0111 for those workflows. See [photo upload permission fix](docs/PHOTO_UPLOAD_PERMISSION_FIX_2026-10-23.md). See
+Current version: **0.4.0+17**: AMC contract staff support, 2026-12-06 audit fixes, CAMC breakdowns and optional Firebase push for contract staff. Deploy web/backend 1.10.0 first. Previous release 0.3.11+16: Web-aligned PDF register exports, live breakdown status and checkout/photo gallery improvements. Deploy web/backend 1.9.19 first to remove failure-detail requirements from routine PM. Includes 0.3.10+15: Execution forms now wait for edits made during autosave before submission or navigation. Includes 0.3.9+14: Depot Incharge sees all photo evidence (checklist, proof, inspection, deficiency), report photos print again, Breakdown form matches the web, and upload hardening; requires web/backend 1.9.17 (migration 0112) deployed first. It includes 0.3.8+13, which fixes photo uploads being rejected with 403 by the public edge (uploads are now sent encoded; see [photo upload diagnosis](docs/PHOTO_UPLOAD_DIAGNOSIS_2026-10-24.md)). It includes 0.3.7+12, a hotfix for latest offline checklist edits and pending-value restoration. The saved queue format is unchanged. Full offline reopen remains a separate follow-up; see [phone acceptance](docs/PHONE_ACCEPTANCE_2026-10-24.md). Includes the existing separate Job Work cancellation and due-period skip requests. The matching backend still requires maintenance migration 0111 for those workflows. See [photo upload permission fix](docs/PHOTO_UPLOAD_PERMISSION_FIX_2026-10-23.md). See
 [production readiness](docs/PRODUCTION_READINESS_2026-10-23.md) for verification
 results and remaining field-validation gates.
 

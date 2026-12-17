@@ -137,14 +137,18 @@ class _DateChip extends StatelessWidget {
                 ),
                 const SizedBox(width: GssmsSpacing.s8),
                 Expanded(
-                  child: Text(
-                    label,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                          fontWeight:
-                              filled ? FontWeight.w600 : FontWeight.normal,
-                          color: filled ? tokens.textPrimary : secondary,
-                        ),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                            fontWeight:
+                                filled ? FontWeight.w600 : FontWeight.normal,
+                            color: filled ? tokens.textPrimary : secondary,
+                          ),
+                    ),
                   ),
                 ),
               ],

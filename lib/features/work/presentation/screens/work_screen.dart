@@ -5,7 +5,10 @@ import '../../../auth/domain/models/user_session.dart';
 import '../../../auth/domain/rbac.dart';
 import '../../../auth/presentation/controllers/auth_controller.dart';
 import '../../../auth/presentation/widgets/permission_denied_view.dart';
+import '../../../camc_breakdowns/presentation/controllers/camc_breakdown_controllers.dart';
+import '../../../camc_breakdowns/presentation/screens/camc_breakdown_list_screen.dart';
 import '../../../complaints/presentation/screens/complaint_list_screen.dart';
+import '../../../deficiencies/presentation/controllers/deficiency_controllers.dart';
 import '../../../deficiencies/presentation/screens/deficiency_list_screen.dart';
 import '../../../inspections/presentation/screens/inspection_list_screen.dart';
 import '../../../work_orders/presentation/screens/work_order_list_screen.dart';
@@ -30,6 +33,17 @@ class WorkScreen extends ConsumerStatefulWidget {
 class _WorkScreenState extends ConsumerState<WorkScreen> {
   int _selectedIndex = 0;
 
+  /// Streams are built together (IndexedStack), so a fetch that failed during
+  /// startup would otherwise show as a stale error when the stream is opened.
+  void _retryIfFailed(_WorkStreamItem item) {
+    if (item.widget is DeficiencyListScreen &&
+        ref.read(deficiencyListControllerProvider) is DeficiencyListError) {
+      ref
+          .read(deficiencyListControllerProvider.notifier)
+          .fetchDeficiencies(forceRefresh: true);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final effectiveSession =
@@ -37,32 +51,42 @@ class _WorkScreenState extends ConsumerState<WorkScreen> {
 
     final items = <_WorkStreamItem>[];
 
-    if (sessionAllows(effectiveSession, 'maintenance.view')) {
+    if (canAccessDestination(effectiveSession, AppDestination.work) &&
+        sessionAllows(effectiveSession, 'maintenance.view')) {
       items.add(const _WorkStreamItem(
         label: 'Job Works',
         icon: Icons.assignment_outlined,
         widget: WorkOrderListScreen(isEmbedded: true),
       ));
     }
-    if (sessionAllows(effectiveSession, 'complaints.view')) {
+    if (canAccessDestination(effectiveSession, AppDestination.complaints)) {
       items.add(const _WorkStreamItem(
         label: 'Breakdowns',
         icon: Icons.report_problem_outlined,
         widget: ComplaintListScreen(isEmbedded: true),
       ));
     }
-    if (sessionAllows(effectiveSession, 'inspections.view')) {
+    if (canAccessDestination(effectiveSession, AppDestination.inspections)) {
       items.add(const _WorkStreamItem(
         label: 'Inspections',
         icon: Icons.fact_check_outlined,
         widget: InspectionListScreen(isEmbedded: true),
       ));
     }
-    if (canViewDeficiencyModule(effectiveSession)) {
+    if (canAccessDestination(effectiveSession, AppDestination.deficiencies)) {
       items.add(const _WorkStreamItem(
         label: 'Deficiencies',
         icon: Icons.rule_outlined,
         widget: DeficiencyListScreen(isEmbedded: true),
+      ));
+    }
+
+    if (canAccessDestination(effectiveSession, AppDestination.camcBreakdowns)) {
+      final pending = ref.watch(camcUnacknowledgedCountProvider) ?? 0;
+      items.add(_WorkStreamItem(
+        label: pending > 0 ? 'CAMC Breakdowns ($pending)' : 'CAMC Breakdowns',
+        icon: Icons.build_circle_outlined,
+        widget: const CamcBreakdownListScreen(isEmbedded: true),
       ));
     }
 
@@ -88,29 +112,26 @@ class _WorkScreenState extends ConsumerState<WorkScreen> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
+          Padding(
             padding: const EdgeInsets.symmetric(
               horizontal: GssmsSpacing.s16,
               vertical: GssmsSpacing.s8,
             ),
-            child: Row(
+            child: Wrap(
+              spacing: GssmsSpacing.s8,
               children: [
                 for (int i = 0; i < items.length; i++)
-                  Padding(
-                    padding: EdgeInsets.only(
-                      right: i < items.length - 1 ? GssmsSpacing.s8 : 0,
-                    ),
-                    child: ChoiceChip(
-                      avatar: Icon(items[i].icon, size: 18),
-                      label: Text(items[i].label),
-                      selected: currentIndex == i,
-                      onSelected: (selected) {
-                        if (selected) {
-                          setState(() => _selectedIndex = i);
-                        }
-                      },
-                    ),
+                  ChoiceChip(
+                    avatar: Icon(items[i].icon, size: 18),
+                    label: Text(items[i].label),
+                    selected: currentIndex == i,
+                    showCheckmark: false,
+                    onSelected: (selected) {
+                      if (selected) {
+                        setState(() => _selectedIndex = i);
+                        _retryIfFailed(items[i]);
+                      }
+                    },
                   ),
               ],
             ),

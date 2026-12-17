@@ -165,7 +165,7 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('Pending Tasks KPI shows scheduled_task_count when the payload has it',
+    testWidgets('Scheduled Tasks KPI shows scheduled_task_count when the payload has it',
         (tester) async {
       await pumpSummary(
         tester,
@@ -173,12 +173,12 @@ void main() {
           stats: DashboardStats(pendingTaskCount: 9, scheduledTaskCount: 3),
         ),
       );
-      expect(find.text('Pending Tasks', skipOffstage: false), findsOneWidget);
+      expect(find.text('Scheduled Tasks', skipOffstage: false), findsOneWidget);
       expect(find.text('3', skipOffstage: false), findsOneWidget);
       expect(find.text('9', skipOffstage: false), findsNothing);
     });
 
-    testWidgets('Pending Tasks KPI falls back to pending_task_count for an old payload',
+    testWidgets('Scheduled Tasks KPI falls back to pending_task_count for an old payload',
         (tester) async {
       await pumpSummary(
         tester,

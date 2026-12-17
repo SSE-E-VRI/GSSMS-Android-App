@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show VoidCallback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gssms_mobile/core/config/app_config.dart';
 import 'package:gssms_mobile/core/network/auth_interceptor.dart';
@@ -25,17 +26,55 @@ final authenticatedDioProvider = Provider<Dio>((ref) {
           .read(authControllerProvider.notifier)
           .handleSessionExpired(null, cleared);
     },
+    onPasswordChangeRequired: () {
+      ref.read(authControllerProvider.notifier).requirePasswordChange();
+    },
+    onSessionInvalidated: (reason, code) async {
+      var cleared = true;
+      try {
+        await authRepo.expireSession();
+      } catch (_) {
+        cleared = false;
+      }
+      await ref
+          .read(authControllerProvider.notifier)
+          .handleSessionExpired(reason, cleared, code);
+    },
     offlineOnly: () => authRepo.currentSession?.isOffline == true,
   );
 });
 
 /// Factory for creating configured Dio instances.
 class DioClient {
+  /// Interceptor-free Dio for POST /auth/refresh/. Running the refresh on the
+  /// authenticated client deadlocks its QueuedInterceptor when the refresh
+  /// itself fails, so it gets its own client (pinned if pins are configured).
+  static Dio createRefreshClient({required AppConfig config}) {
+    final dio = Dio(
+      BaseOptions(
+        baseUrl: config.baseUrl,
+        connectTimeout: const Duration(seconds: 15),
+        receiveTimeout: const Duration(seconds: 20),
+        sendTimeout: const Duration(seconds: 20),
+        headers: {
+          'Accept': 'application/json',
+          'Content-Type': 'application/json',
+        },
+      ),
+    );
+    if (config.spkiPins.isNotEmpty) {
+      dio.httpClientAdapter = buildPinnedAdapter(config.spkiPins.toSet());
+    }
+    return dio;
+  }
+
   static Dio create({
     required AppConfig config,
     required TokenProvider tokenProvider,
     required RefreshTokenHandler refreshTokenHandler,
     required LogoutHandler onSessionExpired,
+    VoidCallback? onPasswordChangeRequired,
+    SessionInvalidatedHandler? onSessionInvalidated,
     Duration connectTimeout = const Duration(seconds: 15),
     Duration receiveTimeout = const Duration(seconds: 15),
     bool Function()? offlineOnly,
@@ -78,6 +117,8 @@ class DioClient {
         tokenProvider: tokenProvider,
         refreshTokenHandler: refreshTokenHandler,
         onSessionExpired: onSessionExpired,
+        onPasswordChangeRequired: onPasswordChangeRequired,
+        onSessionInvalidated: onSessionInvalidated,
       ),
     );
 

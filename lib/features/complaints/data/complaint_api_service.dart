@@ -59,6 +59,34 @@ class ComplaintApiService {
     return null;
   }
 
+  Future<CamcEligibility> camcEligibility(int id) async {
+    final response = await _dio.get('/api/v1/complaints/$id/camc-eligibility/');
+    final body = _asObject(response.data);
+    if (body?['has_call'] == true) return CamcEligibility.existing;
+    if (body?['applicable'] != true) return CamcEligibility.unavailable;
+    return body?['firm_active'] == true
+        ? CamcEligibility.eligible
+        : CamcEligibility.inactive;
+  }
+
+  Future<CamcCall> saveCamcCall(int id, Map<String, dynamic> fields,
+      {required bool update}) async {
+    final path = '/api/v1/complaints/$id/camc-call/';
+    final response = update
+        ? await _dio.patch(path, data: fields)
+        : await _dio.post(path, data: fields);
+    final body = _asObject(response.data);
+    if (body == null || body['id'] == null || body['complaint'] != id) {
+      throw DioException(
+        requestOptions: response.requestOptions,
+        response: response,
+        type: DioExceptionType.badResponse,
+        message: 'Unexpected contractor call response',
+      );
+    }
+    return CamcCall.fromJson(body);
+  }
+
   Future<Complaint> getComplaint(int id) async {
     final response = await _dio.get('/api/v1/complaints/$id/');
     final data = _asObject(response.data);
