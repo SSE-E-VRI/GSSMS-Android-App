@@ -254,6 +254,8 @@ void main() {
             technicianName: any(named: 'technicianName'),
             remarks: any(named: 'remarks'),
             supervisorName: any(named: 'supervisorName'),
+            failureCode: any(named: 'failureCode'),
+            restoredTime: any(named: 'restoredTime'),
             idempotencyKey: any(named: 'idempotencyKey'),
           ));
     });

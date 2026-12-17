@@ -61,6 +61,10 @@ class _CapturedRequest {
 }
 
 class _RecordingAdapter implements HttpClientAdapter {
+  _RecordingAdapter({this.rejectFirstCompletion = false});
+
+  final bool rejectFirstCompletion;
+  int completionAttempts = 0;
   final List<_CapturedRequest> calls = [];
 
   @override
@@ -118,6 +122,11 @@ class _RecordingAdapter implements HttpClientAdapter {
     }
     if (options.path == '/api/v1/maintenance/records/55/complete/' &&
         options.method == 'POST') {
+      completionAttempts++;
+      if (rejectFirstCompletion && completionAttempts == 1) {
+        return _json({'detail': 'The selected failure code is inactive.'},
+            status: 400);
+      }
       return _json({'status': 'completed'});
     }
     return _json({'detail': 'unexpected ${options.path}'}, status: 404);
@@ -230,9 +239,9 @@ void main() {
     });
 
     testWidgets(
-        '(b) cs=true: completing with proof photo sends no other_staff key in PATCH',
+        '(b) cs=true: a completion retry reuses proof uploaded without other_staff',
         (tester) async {
-      final adapter = _RecordingAdapter();
+      final adapter = _RecordingAdapter(rejectFirstCompletion: true);
       await _openCompletionSheet(
         tester,
         isContractStaff: true,
@@ -256,7 +265,15 @@ void main() {
           () => Future<void>.delayed(const Duration(milliseconds: 50)),
         );
       }
-      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('completion_server_error')), findsOneWidget);
+      expect(adapter.completionAttempts, 1);
+
+      await tester.ensureVisible(confirmBtn);
+      await tester.tap(confirmBtn);
+      await tester.pumpAndSettle();
+      expect(adapter.completionAttempts, 2);
+      expect(confirmBtn, findsNothing);
 
       final patches = adapter.calls
           .where((c) => c.method == 'PATCH' && c.path.endsWith('/records/55/'))

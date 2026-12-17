@@ -67,7 +67,10 @@ class _AssetDetailScreenState extends ConsumerState<AssetDetailScreen> {
       initialIndex: widget.initialTabIndex,
       child: Scaffold(
         appBar: AppBar(
-          title: Text(_titleFor(state)),
+          title: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(_titleFor(state)),
+          ),
           actions: [
             IconButton(
               icon: const Icon(Icons.refresh),
@@ -108,6 +111,9 @@ class _AssetDetailScreenState extends ConsumerState<AssetDetailScreen> {
   /// category to show yet.
   String _titleFor(AssetDetailState state) {
     if (state is AssetDetailLoaded) {
+      // The code identifies the asset; the category is shared by many.
+      final code = state.asset.uniqueId;
+      if (code.trim().isNotEmpty) return code;
       final category = state.asset.assetCategoryName;
       if (category != null && category.trim().isNotEmpty) return category;
     }
@@ -223,7 +229,12 @@ class _TabAsyncBody<T> extends StatelessWidget {
       data: (data) {
         if (emptyCheck != null && emptyCheck!(data)) {
           return Center(
-            child: Text(emptyLabel, style: TextStyle(color: context.gssms.textSecondary)),
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(emptyLabel,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: context.gssms.textSecondary)),
+            ),
           );
         }
         return builder(context, data);

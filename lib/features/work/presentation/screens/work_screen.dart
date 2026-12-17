@@ -8,6 +8,7 @@ import '../../../auth/presentation/widgets/permission_denied_view.dart';
 import '../../../camc_breakdowns/presentation/controllers/camc_breakdown_controllers.dart';
 import '../../../camc_breakdowns/presentation/screens/camc_breakdown_list_screen.dart';
 import '../../../complaints/presentation/screens/complaint_list_screen.dart';
+import '../../../deficiencies/presentation/controllers/deficiency_controllers.dart';
 import '../../../deficiencies/presentation/screens/deficiency_list_screen.dart';
 import '../../../inspections/presentation/screens/inspection_list_screen.dart';
 import '../../../work_orders/presentation/screens/work_order_list_screen.dart';
@@ -31,6 +32,17 @@ class WorkScreen extends ConsumerStatefulWidget {
 
 class _WorkScreenState extends ConsumerState<WorkScreen> {
   int _selectedIndex = 0;
+
+  /// Streams are built together (IndexedStack), so a fetch that failed during
+  /// startup would otherwise show as a stale error when the stream is opened.
+  void _retryIfFailed(_WorkStreamItem item) {
+    if (item.widget is DeficiencyListScreen &&
+        ref.read(deficiencyListControllerProvider) is DeficiencyListError) {
+      ref
+          .read(deficiencyListControllerProvider.notifier)
+          .fetchDeficiencies(forceRefresh: true);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -100,29 +112,26 @@ class _WorkScreenState extends ConsumerState<WorkScreen> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
+          Padding(
             padding: const EdgeInsets.symmetric(
               horizontal: GssmsSpacing.s16,
               vertical: GssmsSpacing.s8,
             ),
-            child: Row(
+            child: Wrap(
+              spacing: GssmsSpacing.s8,
               children: [
                 for (int i = 0; i < items.length; i++)
-                  Padding(
-                    padding: EdgeInsets.only(
-                      right: i < items.length - 1 ? GssmsSpacing.s8 : 0,
-                    ),
-                    child: ChoiceChip(
-                      avatar: Icon(items[i].icon, size: 18),
-                      label: Text(items[i].label),
-                      selected: currentIndex == i,
-                      onSelected: (selected) {
-                        if (selected) {
-                          setState(() => _selectedIndex = i);
-                        }
-                      },
-                    ),
+                  ChoiceChip(
+                    avatar: Icon(items[i].icon, size: 18),
+                    label: Text(items[i].label),
+                    selected: currentIndex == i,
+                    showCheckmark: false,
+                    onSelected: (selected) {
+                      if (selected) {
+                        setState(() => _selectedIndex = i);
+                        _retryIfFailed(items[i]);
+                      }
+                    },
                   ),
               ],
             ),

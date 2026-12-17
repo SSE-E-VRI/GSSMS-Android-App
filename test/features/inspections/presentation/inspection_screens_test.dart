@@ -107,7 +107,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Inspections'), findsOneWidget);
-      expect(find.text('Search number, title, place'), findsOneWidget);
+      expect(find.text('No., title, place'), findsOneWidget);
       expect(find.byKey(const Key('inspection_filters_button')), findsOneWidget);
       expect(find.text('EB Bunk Monthly Check'), findsOneWidget);
       expect(find.text('#1'), findsOneWidget);
@@ -275,7 +275,6 @@ void main() {
       // converted (held/cancelled via Job Works) — no conversion path.
       expect(find.byKey(const Key('convert_to_work_order_button')),
           findsNothing);
-      verifyNever(() => mockRepo.convertToWorkOrder(any()));
     });
 
     testWidgets(
@@ -555,7 +554,6 @@ void main() {
       // Owner decision 2026-10-02: no conversion path for point-less legacy.
       expect(find.byKey(const Key('convert_to_work_order_button')),
           findsNothing);
-      verifyNever(() => mockRepo.convertToWorkOrder(any()));
       await tester.scrollUntilVisible(
         find.textContaining('held/cancelled via Job Works'),
         200,

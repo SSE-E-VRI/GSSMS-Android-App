@@ -64,21 +64,7 @@ bool canCreateWorkOrder(UserSession? session) {
   return session.roles.any(_workOrderCreateRoles.contains);
 }
 
-/// Roles ConversionService accepts for inspection → job-work. `inspections.edit`
-/// is held by SUPER_ADMIN/ZR_ADMIN/DIV_ADMIN as well, but those roles are
-/// hard-rejected server-side — matching [canCreateWorkOrder].
-const _inspectionConvertRoles = {AuthRole.depotIncharge, AuthRole.depotUser};
-
-bool canConvertInspection(UserSession? session) {
-  if (session == null) return false;
-  if (!sessionAllows(session, 'inspections.edit')) return false;
-  return session.roles.any(_inspectionConvertRoles.contains);
-}
-
-/// Same `ConversionService._validate_scope` gate as [canConvertInspection] —
-/// Complaint and Inspection conversion share one service method, hard-
-/// rejecting every role except DEPOT_INCHARGE/DEPOT_USER regardless of who
-/// else holds `complaints.edit`.
+/// Complaint conversion requires a depot role and complaints.edit.
 const _complaintConvertRoles = {AuthRole.depotIncharge, AuthRole.depotUser};
 
 bool canConvertComplaint(UserSession? session) {
@@ -87,8 +73,8 @@ bool canConvertComplaint(UserSession? session) {
   return session.roles.any(_complaintConvertRoles.contains);
 }
 
-/// Batch complaint/inspection → work-order conversion
-/// (`create_from_complaints`/`create_from_inspections`) maps to
+/// Batch complaint → work-order conversion
+/// (`create_from_complaints`) maps to
 /// `maintenance.create` server-side (`WorkOrderViewSet.permission_by_action`)
 /// — same permission and same DEPOT_INCHARGE/DEPOT_USER role gate as the
 /// plain "New Job Work" create action, so this is deliberately just
@@ -99,8 +85,8 @@ bool canBatchConvertToWorkOrder(UserSession? session) =>
 
 /// Deficiency → rectification Job Work creation (`create_rectification`)
 /// maps to `maintenance.create` server-side with the same in-body
-/// DEPOT_INCHARGE/DEPOT_USER converter-role gate as the complaint/inspection
-/// batch conversions above — deliberately the same check under a distinct
+/// DEPOT_INCHARGE/DEPOT_USER converter-role gate as the complaint
+/// batch conversion above — deliberately the same check under a distinct
 /// name so the Deficiencies tab reads on its own terms.
 bool canCreateRectification(UserSession? session) =>
     canCreateWorkOrder(session);

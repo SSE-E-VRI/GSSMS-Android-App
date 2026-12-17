@@ -217,7 +217,7 @@ class _AssetListScreenState extends ConsumerState<AssetListScreen> {
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
       child: GssmsSearchField(
         controller: _searchController,
-        hintText: 'Search asset code, name, serial #...',
+        hintText: 'Code, name, serial',
         onChanged: (val) {
           _searchDebounce?.cancel();
           _searchDebounce = Timer(const Duration(milliseconds: 250), () {

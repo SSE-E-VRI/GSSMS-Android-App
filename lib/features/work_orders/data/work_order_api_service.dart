@@ -176,18 +176,6 @@ class WorkOrderApiService {
     return BatchConvertResult.fromJson(_asObject(response.data) ?? const {});
   }
 
-  /// Same as [createWorkOrdersFromComplaints] for Inspections — POST
-  /// /work-orders/create_from_inspections/ {ids}.
-  Future<BatchConvertResult> createWorkOrdersFromInspections(
-      List<int> ids) async {
-    final response = await _dio.post(
-      '$_workOrders/create_from_inspections/',
-      data: {'ids': ids},
-    );
-    return BatchConvertResult.fromJson(_asObject(response.data) ?? const {});
-  }
-
-  /// Creates deficiency rectification Job Work(s) — POST
   /// Creates deficiency rectification Job Work(s) — POST
   /// /work-orders/create_rectification/ {deficiency_ids, one_per_deficiency}.
   /// Grouped one Job Work per location by default; one per deficiency when
@@ -493,6 +481,8 @@ class WorkOrderApiService {
     String? supervisorName,
     String? supervisorSignature,
     DateTime? deviceCompletedAt,
+    int? failureCode,
+    DateTime? restoredTime,
     String? idempotencyKey,
   }) async {
     if (remarks.trim().length < 10) {
@@ -509,6 +499,9 @@ class WorkOrderApiService {
           'supervisor_signature': supervisorSignature,
         if (deviceCompletedAt != null)
           'device_completed_at': deviceCompletedAt.toUtc().toIso8601String(),
+        if (failureCode != null) 'failure_code': failureCode,
+        if (restoredTime != null)
+          'restored_time': restoredTime.toUtc().toIso8601String(),
       },
       options: _writeOptions(idempotencyKey),
     );

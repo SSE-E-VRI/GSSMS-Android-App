@@ -3,6 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gssms_mobile/core/network/api_error.dart';
 import 'package:gssms_mobile/core/widgets/date_range_filter_bar.dart';
 import 'package:gssms_mobile/core/widgets/org_scope_filter_bar.dart';
+import 'package:gssms_mobile/features/auth/domain/models/auth_role.dart';
+import 'package:gssms_mobile/features/auth/domain/models/user_session.dart';
+import 'package:gssms_mobile/features/auth/domain/rbac.dart';
 import 'package:gssms_mobile/features/complaints/data/complaint_api_service.dart';
 import 'package:gssms_mobile/features/complaints/data/complaint_repository.dart';
 import 'package:gssms_mobile/features/complaints/domain/models/complaint.dart';
@@ -11,6 +14,20 @@ final complaintRepositoryProvider = Provider<IComplaintRepository>((ref) {
   final api = ref.watch(complaintApiServiceProvider);
   return ComplaintRepository(api);
 });
+
+bool canRecordCamc(UserSession? session, Complaint complaint) =>
+    session != null &&
+    sessionAllows(session, 'complaints.view') &&
+    session.roles.contains(AuthRole.depotIncharge) &&
+    session.depotId != null &&
+    session.depotId == complaint.depotId &&
+    (complaint.status != ComplaintStatus.closed ||
+        complaint.workOrderId != null);
+
+final camcEligibilityProvider =
+    FutureProvider.autoDispose.family<CamcEligibility, int>(
+  (ref, id) => ref.watch(complaintRepositoryProvider).camcEligibility(id),
+);
 
 // --- Complaint List State & Notifier ---
 

@@ -26,6 +26,7 @@ import 'package:gssms_mobile/features/work_orders/presentation/controllers/work_
 import 'package:gssms_mobile/features/work_orders/presentation/work_order_navigation.dart';
 import 'package:gssms_mobile/features/work_orders/presentation/work_order_status_style.dart';
 import 'package:intl/intl.dart';
+import 'package:gssms_mobile/features/complaints/presentation/screens/camc_call_dialog.dart';
 
 /// Detail workspace for one reported breakdown, plus the Convert to Job
 /// Work action web offers from the same place.
@@ -80,6 +81,18 @@ class _ComplaintDetailScreenState extends ConsumerState<ComplaintDetailScreen> {
     } finally {
       if (mounted) setState(() => _loadingDetail = false);
     }
+  }
+
+  Future<void> _editCall() async {
+    if (_busy || _loadingDetail) return;
+    final saved = await showDialog<CamcCall>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => CamcCallDialog(complaint: _complaint),
+    );
+    if (!mounted || saved == null) return;
+    setState(() => _complaint = _complaint.withCamcCall(saved));
+    _snack('Contractor call saved.');
   }
 
   void _snack(String message) {
@@ -176,91 +189,114 @@ class _ComplaintDetailScreenState extends ConsumerState<ComplaintDetailScreen> {
 
   Future<void> _closeDialog() async {
     if (_busy) return;
-    String reason = ComplaintClosureReasons.values.first;
-    final remarksController = TextEditingController();
-    try {
-      final result = await showDialog<({String reason, String remarks})>(
-        context: context,
-        builder: (ctx) => StatefulBuilder(
-          builder: (ctx, setD) => AlertDialog(
-            title: const Text('Close / Reject Breakdown'),
-            content: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  DropdownButtonFormField<String>(
-                    key: const Key('close_reason_dropdown'),
-                    initialValue: reason,
-                    isExpanded: true,
-                    decoration:
-                        const InputDecoration(labelText: 'Reason *'),
-                    items: [
-                      for (final r in ComplaintClosureReasons.values)
-                        DropdownMenuItem(
-                          value: r,
-                          child: Text(
-                              ComplaintClosureReasons.displayName(r)),
-                        ),
-                    ],
-                    onChanged: (v) {
-                      if (v != null) setD(() => reason = v);
-                    },
+    // No default: the closure reason is stored on the record, so it has to
+    // be an explicit choice.
+    String? reason;
+    String? reasonError;
+    String? remarksError;
+    // Held as a plain string: a controller disposed here would still be in
+    // use by the dialog while its exit animation runs.
+    var remarksText = '';
+    final result = await showDialog<({String reason, String remarks})>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => AlertDialog(
+          title: const Text('Close / Reject Breakdown'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<String>(
+                  key: const Key('close_reason_dropdown'),
+                  initialValue: reason,
+                  isExpanded: true,
+                  decoration:
+                      InputDecoration(
+                          labelText: 'Reason *', errorText: reasonError),
+                  hint: const Text('Select a reason'),
+                  items: [
+                    for (final r in ComplaintClosureReasons.values)
+                      DropdownMenuItem(
+                        value: r,
+                        child: Text(
+                            ComplaintClosureReasons.displayName(r)),
+                      ),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) {
+                      setD(() {
+                        reason = v;
+                        reasonError = null;
+                      });
+                    }
+                  },
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  maxLines: 3,
+                  onChanged: (v) {
+                    remarksText = v;
+                    if (remarksError != null) {
+                      setD(() => remarksError = null);
+                    }
+                  },
+                  decoration: InputDecoration(
+                    labelText: 'Remarks *',
+                    errorText: remarksError,
+                    hintText:
+                        'Explain why this breakdown is being closed without a Job Work...',
                   ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: remarksController,
-                    maxLines: 3,
-                    decoration: const InputDecoration(
-                      labelText: 'Remarks *',
-                      hintText:
-                          'Explain why this breakdown is being closed without a Job Work...',
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
-            actions: [
-              TextButton(
-                  onPressed: () => Navigator.of(ctx).pop(),
-                  child: const Text('Cancel')),
-              FilledButton(
-                key: const Key('confirm_close_breakdown_button'),
-                onPressed: () {
-                  final remarks = remarksController.text.trim();
-                  if (remarks.isEmpty) {
-                    ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(
-                        content: Text('Remarks are mandatory.')));
-                    return;
-                  }
-                  Navigator.of(ctx)
-                      .pop((reason: reason, remarks: remarks));
-                },
-                child: const Text('Close'),
-              ),
-            ],
           ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('Cancel')),
+            FilledButton(
+              key: const Key('confirm_close_breakdown_button'),
+              onPressed: () {
+                final remarks = remarksText.trim();
+                final chosen = reason;
+                if (chosen == null || remarks.isEmpty) {
+                  setD(() {
+                    reasonError =
+                        chosen == null ? 'Select a reason.' : null;
+                    remarksError =
+                        remarks.isEmpty ? 'Remarks are mandatory.' : null;
+                  });
+                  return;
+                }
+                Navigator.of(ctx)
+                    .pop((reason: chosen, remarks: remarks));
+              },
+              child: Text(
+                  const {'DUPLICATE', 'FALSE', 'INVALID'}.contains(reason)
+                      ? 'Reject'
+                      : 'Close'),
+            ),
+          ],
         ),
-      );
-      if (result == null || !mounted) return;
-      await _mutate(() async {
-        try {
-          final closed = await ref
-              .read(complaintRepositoryProvider)
-              .closeComplaint(
-                _complaint.id,
-                closureReason: result.reason,
-                closureRemarks: result.remarks,
-              );
-          if (!mounted) return;
-          setState(() => _complaint = closed);
-          _snack('Breakdown "${_complaint.title}" closed.');
-        } catch (e) {
-          _snack('Could not close: ${workOrderReadableError(e)}');
-        }
-      });
-    } finally {
-      remarksController.dispose();
-    }
+      ),
+    );
+    if (result == null || !mounted) return;
+    await _mutate(() async {
+      try {
+        final closed = await ref
+            .read(complaintRepositoryProvider)
+            .closeComplaint(
+              _complaint.id,
+              closureReason: result.reason,
+              closureRemarks: result.remarks,
+            );
+        if (!mounted) return;
+        setState(() => _complaint = closed);
+        _snack('Breakdown "${_complaint.title}" closed.');
+      } catch (e) {
+        _snack('Could not close: ${workOrderReadableError(e)}');
+      }
+    });
   }
 
   Future<void> _addPhoto() async {
@@ -327,6 +363,12 @@ class _ComplaintDetailScreenState extends ConsumerState<ComplaintDetailScreen> {
     final session = sessionOf(ref);
     final tokens = context.gssms;
     final textTheme = Theme.of(context).textTheme;
+    final call = _complaint.camcCall;
+    final canWriteCall = canRecordCamc(session, _complaint);
+    final eligibility = canWriteCall && call == null &&
+            _complaint.assetId != null && _complaint.failureDate != null
+        ? ref.watch(camcEligibilityProvider(_complaint.id))
+        : null;
     final department = _complaint.department;
     final departmentOptions = department == null
         ? null
@@ -370,6 +412,63 @@ class _ComplaintDetailScreenState extends ConsumerState<ComplaintDetailScreen> {
               ],
             ),
             const SizedBox(height: GssmsSpacing.s12),
+            if (eligibility != null)
+              eligibility.when(
+                loading: () => const LinearProgressIndicator(),
+                error: (error, stack) => TextButton(
+                  onPressed: () => ref.invalidate(camcEligibilityProvider(_complaint.id)),
+                  child: const Text('Retry contractor eligibility check'),
+                ),
+                data: (value) => switch (value) {
+                  CamcEligibility.existing => TextButton(
+                    onPressed: _loadingDetail ? null : _refreshDetail,
+                    child: const Text('Contractor call already recorded. Refresh details'),
+                  ),
+                  CamcEligibility.unavailable => const SizedBox.shrink(),
+                  CamcEligibility.inactive => const Text('Contractor inactive. Handle this breakdown departmentally.'),
+                  CamcEligibility.eligible => OutlinedButton(
+                    onPressed: _busy || _loadingDetail ? null : _editCall,
+                    child: const Text('Record contractor call'),
+                  ),
+                },
+              ),
+            if (call != null) ...[
+              SectionCard(
+                title: 'CAMC contractor call',
+                icon: Icons.phone_in_talk_outlined,
+                children: [
+                  InfoRow(label: 'Firm', value: call.firm),
+                  InfoRow(label: 'LOA', value: call.loa),
+                  InfoRow(label: 'Contractor reference', value: call.number),
+                  InfoRow(label: 'Contact method', value: _contactMethod(call.mode)),
+                  if (call.notifiedAt != null)
+                    InfoRow(label: 'Notified', value: _dateFormat.format(call.notifiedAt!)),
+                  if (call.notifiedAt != null || call.acknowledgedAt != null)
+                    InfoRow(
+                      label: 'Acknowledged',
+                      value: call.acknowledgedAt == null
+                          ? 'Not yet'
+                          : _dateFormat.format(call.acknowledgedAt!),
+                    ),
+                  if (call.acknowledgedBy != null)
+                    InfoRow(label: 'Acknowledged by', value: call.acknowledgedBy),
+                  if (call.arrivedAt != null)
+                    InfoRow(label: 'Arrived', value: _dateFormat.format(call.arrivedAt!)),
+                  if (call.restoredAt != null)
+                    InfoRow(label: 'Restored', value: _dateFormat.format(call.restoredAt!)),
+                  if (call.restorationPending)
+                    const Text('Restoration time not recorded yet'),
+                  if (call.hasOpenPause)
+                    const Text('End the open pause on the web before recording restoration.'),
+                  if (canWriteCall)
+                    OutlinedButton(
+                      onPressed: _busy || _loadingDetail ? null : _editCall,
+                      child: const Text('Update contractor call'),
+                    ),
+                ],
+              ),
+              const SizedBox(height: GssmsSpacing.s12),
+            ],
             SectionCard(
               title: 'Description',
               icon: Icons.notes_outlined,
@@ -394,11 +493,11 @@ class _ComplaintDetailScreenState extends ConsumerState<ComplaintDetailScreen> {
                 if (_complaint.failureDate != null)
                   InfoRow(
                       label: 'Failure Date',
-                      value: _complaint.failureDate),
+                      value: _displayDate(_complaint.failureDate!)),
                 if (_complaint.failureTime != null)
                   InfoRow(
                       label: 'Failure Time',
-                      value: _complaint.failureTime),
+                      value: _displayTime(_complaint.failureTime!)),
                 if (_complaint.complainantName != null &&
                     _complaint.complainantName!.trim().isNotEmpty)
                   InfoRow(
@@ -534,6 +633,23 @@ class _ComplaintDetailScreenState extends ConsumerState<ComplaintDetailScreen> {
     );
   }
 }
+
+/// `2026-12-14` -> `14 Dec 2026`; anything unparseable is shown as sent.
+String _displayDate(String value) {
+  final date = DateTime.tryParse(value);
+  return date == null ? value : DateFormat('dd MMM yyyy').format(date);
+}
+
+/// `09:00:00` -> `09:00 AM`; anything unparseable is shown as sent.
+String _displayTime(String value) {
+  final m = RegExp(r'^(\d{1,2}):(\d{2})(?::\d{2}(?:\.\d+)?)?$').firstMatch(value);
+  if (m == null) return value;
+  return DateFormat('hh:mm a').format(
+      DateTime(2000, 1, 1, int.parse(m.group(1)!), int.parse(m.group(2)!)));
+}
+
+String? _contactMethod(String? mode) =>
+    const {'PHONE': 'Phone', 'EMAIL': 'Email', 'APP': 'App'}[mode] ?? mode;
 
 class _LinkedJobWorkCard extends StatelessWidget {
   const _LinkedJobWorkCard({required this.complaint, this.onOpen});

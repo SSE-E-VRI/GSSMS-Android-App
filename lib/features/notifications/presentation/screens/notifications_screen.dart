@@ -106,6 +106,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
       appBar: AppBar(
         title: const Text('Notifications & Alerts'),
         actions: [
+          if (notifications.isNotEmpty)
           IconButton(
             icon: const Icon(Icons.done_all),
             tooltip: 'Mark all as read',

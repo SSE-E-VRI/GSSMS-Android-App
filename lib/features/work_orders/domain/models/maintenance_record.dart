@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:equatable/equatable.dart';
 import 'package:gssms_mobile/core/sync/outbox_command.dart';
 import 'package:gssms_mobile/core/utils/json_parsing.dart';
+import 'package:gssms_mobile/features/work_orders/domain/models/mode_execution.dart';
 
 /// How a checklist line captures its reading.
 ///
@@ -743,6 +744,11 @@ class MaintenanceRecord extends Equatable {
     this.jobWorkAssetUniqueId,
     this.jobWorkAssetName,
     this.workOrderStatus,
+    this.workOrderType,
+    this.assetCriticality,
+    this.workOrderFailureCode,
+    this.workOrderRestoredTime,
+    this.failureCodeOptions = const [],
     this.proofOfExecutionUrl,
   });
 
@@ -776,6 +782,32 @@ class MaintenanceRecord extends Equatable {
 
   /// Job Work status (`work_order_context.status`).
   final String? workOrderStatus;
+
+  /// Job Work type (`work_order_context.type`), e.g. PREVENTIVE, CORRECTIVE.
+  final String? workOrderType;
+
+  /// Asset criticality (`work_order_context.asset_criticality`), e.g. CRITICAL, HIGH.
+  final String? assetCriticality;
+
+  /// Existing WorkOrder-level failure code ID (`work_order_context.failure_code`).
+  final int? workOrderFailureCode;
+
+  /// Existing WorkOrder-level restored time (`work_order_context.restored_time`).
+  final DateTime? workOrderRestoredTime;
+
+  /// Scoped active failure code options (`work_order_context.failure_code_options`)
+  /// returned for eligible contract-staff record details.
+  final List<FailureCodeOption> failureCodeOptions;
+
+  /// Matches backend `WorkOrderLifecycleService._validate_guards` and web
+  /// `requiresWorkOrderFailureDetails`: non-PREVENTIVE work on CRITICAL or
+  /// HIGH criticality assets requires failure_code and restored_time.
+  bool get requiresFailureDetails {
+    final crit = (assetCriticality ?? '').toUpperCase().trim();
+    if (crit != 'CRITICAL' && crit != 'HIGH') return false;
+    final type = (workOrderType ?? '').toUpperCase().trim();
+    return type != 'PREVENTIVE';
+  }
 
   /// Mirrors web MaintenanceRecordForm isTerminal: replacements are hidden once
   /// the Job Work or record is past technician completion.
@@ -874,6 +906,7 @@ class MaintenanceRecord extends Equatable {
     final schedule = sched is Map ? Map<String, dynamic>.from(sched) : null;
     final ctxRaw = json['work_order_context'];
     final ctx = ctxRaw is Map ? Map<String, dynamic>.from(ctxRaw) : null;
+    final rawFailureCodeOptions = ctx?['failure_code_options'];
 
     return MaintenanceRecord(
       id: asJsonInt(json['id']) ?? 0,
@@ -904,6 +937,17 @@ class MaintenanceRecord extends Equatable {
       jobWorkAssetName: asJsonString(ctx?['asset_name']),
       workOrderStatus: asJsonString(ctx?['status']) ??
           asJsonString(schedule?['work_order_status']),
+      workOrderType: asJsonString(ctx?['type']),
+      assetCriticality: asJsonString(ctx?['asset_criticality']),
+      workOrderFailureCode: _asInt(ctx?['failure_code']),
+      workOrderRestoredTime: _asDate(ctx?['restored_time']),
+      failureCodeOptions: rawFailureCodeOptions is List
+          ? rawFailureCodeOptions
+              .whereType<Map>()
+              .map((e) =>
+                  FailureCodeOption.fromJson(Map<String, dynamic>.from(e)))
+              .toList()
+          : const [],
       proofOfExecutionUrl: () {
         final url = asJsonString(json['proof_of_execution'])?.trim();
         return url == null || url.isEmpty ? null : url;
@@ -936,6 +980,14 @@ class MaintenanceRecord extends Equatable {
           'asset_unique_id': jobWorkAssetUniqueId,
           'asset_name': jobWorkAssetName,
           'status': workOrderStatus,
+          if (workOrderType != null) 'type': workOrderType,
+          if (assetCriticality != null) 'asset_criticality': assetCriticality,
+          if (workOrderFailureCode != null) 'failure_code': workOrderFailureCode,
+          if (workOrderRestoredTime != null)
+            'restored_time': workOrderRestoredTime!.toIso8601String(),
+          if (failureCodeOptions.isNotEmpty)
+            'failure_code_options':
+                failureCodeOptions.map((o) => o.toJson()).toList(),
         },
         'lines': lines.map((l) => l.toCacheJson()).toList(),
       };
@@ -961,6 +1013,11 @@ class MaintenanceRecord extends Equatable {
       jobWorkAssetUniqueId: jobWorkAssetUniqueId,
       jobWorkAssetName: jobWorkAssetName,
       workOrderStatus: workOrderStatus,
+      workOrderType: workOrderType,
+      assetCriticality: assetCriticality,
+      workOrderFailureCode: workOrderFailureCode,
+      workOrderRestoredTime: workOrderRestoredTime,
+      failureCodeOptions: failureCodeOptions,
       proofOfExecutionUrl: proofOfExecutionUrl,
     );
   }
@@ -986,6 +1043,11 @@ class MaintenanceRecord extends Equatable {
         jobWorkAssetUniqueId,
         jobWorkAssetName,
         workOrderStatus,
+        workOrderType,
+        assetCriticality,
+        workOrderFailureCode,
+        workOrderRestoredTime,
+        failureCodeOptions,
         proofOfExecutionUrl,
       ];
 }

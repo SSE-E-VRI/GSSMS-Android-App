@@ -1,3 +1,4 @@
+import 'package:gssms_mobile/core/widgets/scroll_to_first_error.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -239,6 +240,7 @@ class _InspectionCreateScreenState extends ConsumerState<InspectionCreateScreen>
       return;
     }
     final titleValid = _formKey.currentState?.validate() ?? false;
+    if (!titleValid) scrollToFirstError(_formKey.currentContext);
     // Points validation is outside Form's TextFormFields because the list is dynamic.
     final points = _pointControllers.map((c) => c.text.trim()).where((t) => t.isNotEmpty).toList();
     String? pointsErr;
@@ -439,10 +441,10 @@ class _InspectionCreateScreenState extends ConsumerState<InspectionCreateScreen>
                             children: [
                               Icon(Icons.note_add_outlined, color: _onBand, size: 20),
                               const SizedBox(width: 8),
-                              Text(
+                              Expanded(child: Text(
                                 'Add Inspection Note',
                                 style: TextStyle(color: _onBand, fontSize: 16, fontWeight: FontWeight.bold),
-                              ),
+                              )),
                             ],
                           ),
                         ),
@@ -658,7 +660,7 @@ class _InspectionCreateScreenState extends ConsumerState<InspectionCreateScreen>
             children: [
               Icon(Icons.location_on, color: _webBlue, size: 16),
               const SizedBox(width: 6),
-              Text('Location Details (Optional)', style: TextStyle(fontWeight: FontWeight.bold, color: _webBlue, fontSize: 13)),
+              Expanded(child: Text('Location Details (Optional)', style: TextStyle(fontWeight: FontWeight.bold, color: _webBlue, fontSize: 13))),
             ],
           ),
           const SizedBox(height: 14),
@@ -870,10 +872,9 @@ class _InspectionCreateScreenState extends ConsumerState<InspectionCreateScreen>
                     ],
                   ),
                   const SizedBox(height: 8),
-                  Row(
+                  Column(
                     children: [
-                      Expanded(
-                        child: DropdownButtonFormField<String>(
+                      DropdownButtonFormField<String>(
                           key: Key('inspection_point_priority_$index'),
                           isExpanded: true,
                           initialValue: _pointPriorities[index],
@@ -892,11 +893,8 @@ class _InspectionCreateScreenState extends ConsumerState<InspectionCreateScreen>
                             setState(() => _pointPriorities[index] = v);
                           },
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        flex: 2,
-                        child: TextFormField(
+                      const SizedBox(height: 8),
+                      TextFormField(
                           key: Key('inspection_point_item_ref_$index'),
                           controller: _pointItemRefs[index],
                           decoration: InputDecoration(
@@ -911,7 +909,6 @@ class _InspectionCreateScreenState extends ConsumerState<InspectionCreateScreen>
                             enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: context.gssms.border)),
                           ),
                         ),
-                      ),
                     ],
                   ),
                 ],
@@ -1001,8 +998,12 @@ class _InspectionCreateScreenState extends ConsumerState<InspectionCreateScreen>
   }
 
   Widget _actionRow() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.end,
+    // Stacks the two buttons when they do not fit side by side.
+    return OverflowBar(
+      alignment: MainAxisAlignment.end,
+      overflowAlignment: OverflowBarAlignment.end,
+      spacing: 10,
+      overflowSpacing: 8,
       children: [
         OutlinedButton.icon(
           key: const Key('cancel_inspection_button'),
@@ -1016,7 +1017,6 @@ class _InspectionCreateScreenState extends ConsumerState<InspectionCreateScreen>
           icon: const Icon(Icons.close, size: 16),
           label: const Text('Cancel', style: TextStyle(fontWeight: FontWeight.w600)),
         ),
-        const SizedBox(width: 10),
         ElevatedButton.icon(
           key: const Key('submit_inspection_button'),
           style: ElevatedButton.styleFrom(

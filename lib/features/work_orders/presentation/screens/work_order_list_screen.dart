@@ -175,7 +175,7 @@ class _WorkOrderListScreenState extends ConsumerState<WorkOrderListScreen> {
                         Expanded(
                           child: GssmsSearchField(
                             controller: _searchController,
-                            hintText: 'Search ticket, title, asset',
+                            hintText: 'Ticket, title, asset',
                             onChanged: _onSearchChanged,
                           ),
                         ),

@@ -156,7 +156,7 @@ class _InspectionListScreenState extends ConsumerState<InspectionListScreen> {
                         Expanded(
                           child: GssmsSearchField(
                             controller: _searchController,
-                            hintText: 'Search number, title, place',
+                            hintText: 'No., title, place',
                             onChanged: _controller.setSearchQuery,
                           ),
                         ),
@@ -203,7 +203,7 @@ class _InspectionListScreenState extends ConsumerState<InspectionListScreen> {
               heroTag: null,
               key: const Key('fab_create_inspection'),
               icon: const Icon(Icons.add_task_outlined),
-              label: const Text('Log Inspection'),
+              label: const Text('Add Inspection Note'),
               onPressed: () async {
                 final created = await Navigator.of(context).push<bool>(
                     MaterialPageRoute(

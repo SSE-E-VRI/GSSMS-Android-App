@@ -166,7 +166,7 @@ class MoreScreen extends ConsumerWidget {
                 icon: Icons.description_outlined,
                 color: AppTheme.moduleReports,
                 title: 'Reports & Audit',
-                subtitle: 'Maintenance register & audit trail',
+                subtitle: 'Completed Job Works register',
                 screen: const ReportsScreen(),
               ),
             if (canAccessDestination(currentSession, AppDestination.energy))
@@ -175,7 +175,7 @@ class MoreScreen extends ConsumerWidget {
                 icon: Icons.solar_power_outlined,
                 color: AppTheme.moduleEnergy,
                 title: 'Energy & Solar',
-                subtitle: 'Meter readings & bills',
+                subtitle: 'Meter photos & bills — coming soon',
                 screen: const EnergyPlaceholderScreen(),
               ),
             const Divider(height: GssmsSpacing.s24),

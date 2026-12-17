@@ -58,7 +58,6 @@ abstract class IInspectionRepository {
     List<InspectionPointInput> points = const [],
   });
 
-  Future<Map<String, dynamic>> convertToWorkOrder(int inspectionId);
   Future<Map<String, dynamic>> createJobWork({
     required int inspectionId,
     required List<int> pointIds,
@@ -169,10 +168,6 @@ class InspectionRepository implements IInspectionRepository {
     };
     return _apiService.createInspection(payload);
   }
-
-  @override
-  Future<Map<String, dynamic>> convertToWorkOrder(int inspectionId) =>
-      _apiService.convertToWorkOrder(inspectionId);
 
   @override
   Future<Map<String, dynamic>> createJobWork({

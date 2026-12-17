@@ -40,9 +40,7 @@ class StatusDonutChart extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hasData = total > 0 && segments.any((s) => s.count > 0);
-    final displaySegments = !hasData
-        ? const [WorkOrderStatusSegment(label: 'No Data', count: 1, colorHex: 'CCCCCC')]
-        : segments;
+    final displaySegments = segments.where((s) => s.count > 0).toList();
 
     final summaryItems = segments.where((s) => s.count > 0).map((s) => '${s.count} ${s.label.toLowerCase()}').join(', ');
     final semanticsLabel = !hasData || summaryItems.isEmpty
@@ -65,6 +63,15 @@ class StatusDonutChart extends StatelessWidget {
                 style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: context.gssms.link),
               ),
               const SizedBox(height: 16),
+              if (!hasData)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Text(
+                    'No Job Works to show yet.',
+                    style: TextStyle(fontSize: 13, color: context.gssms.textSecondary),
+                  ),
+                )
+              else ...[
               Builder(builder: (context) {
                 final textScale =
                     (MediaQuery.textScalerOf(context).scale(14) / 14).clamp(1.0, 1.4);
@@ -145,6 +152,7 @@ class StatusDonutChart extends StatelessWidget {
                 );
               }),
             ),
+            ],
           ],
         ),
       ),

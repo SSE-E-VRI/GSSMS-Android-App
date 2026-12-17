@@ -775,6 +775,8 @@ class SyncManager extends Notifier<SyncState> {
           supervisorName: asJsonString(cmd.payload['supervisor_name']),
           deviceCompletedAt: DateTime.tryParse(
               asJsonString(cmd.payload['device_completed_at']) ?? ''),
+          failureCode: asJsonInt(cmd.payload['failure_code']),
+          restoredTime: asJsonDateTime(cmd.payload['restored_time']),
           idempotencyKey: cmd.idempotencyKey,
         );
         break;

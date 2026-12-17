@@ -80,8 +80,6 @@ abstract class IWorkOrderRepository {
   Future<List<MaintenanceMaster>> fetchMaintenanceMasters();
   Future<BatchConvertResult> createWorkOrdersFromComplaints(
       List<int> complaintIds);
-  Future<BatchConvertResult> createWorkOrdersFromInspections(
-      List<int> inspectionIds);
   Future<BatchConvertResult> createRectification(
     List<int> deficiencyIds, {
     bool onePerDeficiency = false,
@@ -176,6 +174,8 @@ abstract class IWorkOrderRepository {
     required String technicianName,
     required String remarks,
     String? supervisorName,
+    int? failureCode,
+    DateTime? restoredTime,
     bool queueOnly = false,
   });
 
@@ -463,12 +463,6 @@ class WorkOrderRepository implements IWorkOrderRepository {
   Future<BatchConvertResult> createWorkOrdersFromComplaints(
       List<int> complaintIds) {
     return _apiService.createWorkOrdersFromComplaints(complaintIds);
-  }
-
-  @override
-  Future<BatchConvertResult> createWorkOrdersFromInspections(
-      List<int> inspectionIds) {
-    return _apiService.createWorkOrdersFromInspections(inspectionIds);
   }
 
   @override
@@ -1012,6 +1006,8 @@ class WorkOrderRepository implements IWorkOrderRepository {
     required String technicianName,
     required String remarks,
     String? supervisorName,
+    int? failureCode,
+    DateTime? restoredTime,
     bool queueOnly = false,
   }) async {
     final syncManager = _syncManager;
@@ -1031,6 +1027,9 @@ class WorkOrderRepository implements IWorkOrderRepository {
           'remarks': remarks,
           if (supervisorName != null) 'supervisor_name': supervisorName,
           'device_completed_at': DateTime.now().toUtc().toIso8601String(),
+          if (failureCode != null) 'failure_code': failureCode,
+          if (restoredTime != null)
+            'restored_time': restoredTime.toUtc().toIso8601String(),
         },
         createdAt: DateTime.now(),
       ));
@@ -1046,6 +1045,8 @@ class WorkOrderRepository implements IWorkOrderRepository {
         technicianName: technicianName,
         remarks: remarks,
         supervisorName: supervisorName,
+        failureCode: failureCode,
+        restoredTime: restoredTime,
         idempotencyKey: idempotencyKey,
       );
       return MutationOutcome.synced;

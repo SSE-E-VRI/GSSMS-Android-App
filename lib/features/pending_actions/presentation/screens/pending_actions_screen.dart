@@ -92,6 +92,7 @@ class _PendingActionsScreenState extends ConsumerState<PendingActionsScreen> {
             // its own line above it (Tab's built-in icon+text layout) so the
             // label isn't fighting the icon for the same horizontal space.
             isScrollable: false,
+            labelPadding: const EdgeInsets.symmetric(horizontal: 3),
             // TabBar's default M3 colours are tuned for a *light* surface —
             // this bar sits on the AppBar's `primaryDark` background, where
             // that default unselected-label grey was nearly unreadable
@@ -147,8 +148,12 @@ class _PendingActionsScreenState extends ConsumerState<PendingActionsScreen> {
   /// gives the label row its full tab-width to itself.
   Widget _tab(IconData icon, String label, int count) => Tab(
         icon: Icon(icon, size: 18),
-        text: count > 0 ? '$label ($count)' : label,
         iconMargin: const EdgeInsets.only(bottom: 2),
+        // Shrinks to fit instead of clipping ("Deficienc").
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(count > 0 ? '$label ($count)' : label, maxLines: 1),
+        ),
       );
 
   Widget _errorView(String message) {
@@ -242,7 +247,7 @@ class _SubFilterBar extends ConsumerWidget {
 }
 
 /// Shared "select rows, then convert" footer + empty state, parameterised
-/// per tab so the four convertible tabs (Schedules/Breakdowns/Inspections/
+/// per tab so the convertible tabs (Schedules/Complaints/
 /// Deficiencies) don't each hand-roll the same selection-count bar and
 /// button. Deficiencies pass [actionNoun] 'rectification Job Work' plus an
 /// [aboveButton] grouping switch and an [onConvert] override carrying the
@@ -543,35 +548,22 @@ class _InspectionsTab extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final session = sessionFromAuth(ref.watch(authControllerProvider));
-    final canConvert = canBatchConvertToWorkOrder(session);
     final inspections = state.filteredInspections;
 
     return _ConvertibleListScaffold(
       tab: PendingActionTab.inspections,
       itemCount: inspections.length,
-      selectedCount: state.selectedInspectionIds.length,
-      canConvert: canConvert,
+      selectedCount: 0,
+      canConvert: false,
       emptyLabel: _emptyText(
           'No inspection notes pending.', 'inspection notes', state.subFilter),
       itemBuilder: (context, index) {
         final Inspection insp = inspections[index];
-        final selected = state.selectedInspectionIds.contains(insp.id);
         return Card(
           key: Key('inspection_pending_card_${insp.id}'),
           margin: const EdgeInsets.only(bottom: 10),
           child: ListTile(
-            // Point-wise inspections can't be converted whole (since 1.9.0):
-            // only point-less, unconverted notes are selectable; the rest
-            // open the detail screen on tap.
-            leading: canConvert && insp.pointsCount == 0 && !insp.isConverted
-                ? Checkbox(
-                    value: selected,
-                    onChanged: (_) => ref
-                        .read(pendingActionsControllerProvider.notifier)
-                        .toggleSelection(PendingActionTab.inspections, insp.id),
-                  )
-                : Icon(Icons.note_add_outlined, color: context.gssms.link),
+            leading: Icon(Icons.note_add_outlined, color: context.gssms.link),
             title: Text(insp.title,
                 style: const TextStyle(fontWeight: FontWeight.bold)),
             subtitle: Text(
