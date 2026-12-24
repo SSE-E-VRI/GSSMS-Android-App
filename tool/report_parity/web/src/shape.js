@@ -2,10 +2,10 @@
 // Data shaping functions copied directly from GSSMS/frontend/src/views/StaffDashboardView.jsx
 // with file:line citations for exact parity.
 
-import { reportStatusLabel } from '../../../../GSSMS/frontend/src/utils/reportStatusLabel';
-import { formatDate } from '../../../../GSSMS/frontend/src/utils/date';
-import { toInspectionReport } from '../../../../GSSMS/frontend/src/components/reports/InspectionReportPreview';
-import { toPhotoReport as toRectificationPhotoReport } from '../../../../GSSMS/frontend/src/components/reports/RectificationReportPreview';
+import { reportStatusLabel } from '../../../../../GSSMS/frontend/src/utils/reportStatusLabel';
+import { formatDate } from '../../../../../GSSMS/frontend/src/utils/date';
+import { toInspectionReport } from '../../../../../GSSMS/frontend/src/components/reports/InspectionReportPreview';
+import { toPhotoReport as toRectificationPhotoReport } from '../../../../../GSSMS/frontend/src/components/reports/RectificationReportPreview';
 
 /**
  * formatRecordedValue from StaffDashboardView.jsx lines 69-86

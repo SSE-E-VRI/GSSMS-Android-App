@@ -4,14 +4,14 @@ import { createPortal } from 'react-dom';
 
 // Import CSS in the exact order as GSSMS/frontend/src/main.jsx:6-10
 import 'bootstrap/dist/css/bootstrap.min.css';
-import '../../../../GSSMS/frontend/src/style.css';
-import '../../../../GSSMS/frontend/src/assets/iot-industrial-theme.css';
+import '../../../../../GSSMS/frontend/src/style.css';
+import '../../../../../GSSMS/frontend/src/assets/iot-industrial-theme.css';
 
 // Components
-import FormPreview from '../../../../GSSMS/frontend/src/components/reports/FormPreview';
-import ComplaintExecutionPrintPreview from '../../../../GSSMS/frontend/src/components/reports/ComplaintExecutionPrintPreview';
-import InspectionReportPreview from '../../../../GSSMS/frontend/src/components/reports/InspectionReportPreview';
-import RectificationReportPreview from '../../../../GSSMS/frontend/src/components/reports/RectificationReportPreview';
+import FormPreview from '../../../../../GSSMS/frontend/src/components/reports/FormPreview';
+import ComplaintExecutionPrintPreview from '../../../../../GSSMS/frontend/src/components/reports/ComplaintExecutionPrintPreview';
+import InspectionReportPreview from '../../../../../GSSMS/frontend/src/components/reports/InspectionReportPreview';
+import RectificationReportPreview from '../../../../../GSSMS/frontend/src/components/reports/RectificationReportPreview';
 
 // Shaping helpers
 import {
@@ -20,7 +20,7 @@ import {
   shapeInspectionData,
   shapeRectificationData,
 } from './shape';
-import { formatDate } from '../../../../GSSMS/frontend/src/utils/date';
+import { formatDate } from '../../../../../GSSMS/frontend/src/utils/date';
 
 const fixtures = import.meta.glob('../../fixtures/*.json', { eager: true });
 

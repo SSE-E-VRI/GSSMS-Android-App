@@ -9,7 +9,7 @@ export default defineConfig({
   publicDir: path.resolve(__dirname, '../fixtures/public'),
   server: {
     fs: {
-      allow: [path.resolve(__dirname, '../../../')],
+      allow: [path.resolve(__dirname, '../../../'), path.resolve(__dirname, '../../../../GSSMS')],
     },
   },
   resolve: {

@@ -5,9 +5,7 @@ Generates the 10 fixtures specified in parity_plan.md §2 into tool/report_parit
 import os
 import json
 
-FIXTURES_DIR = os.path.join(os.path.dirname(__file__), '..', '..', '..', '..', '..', '..', '..', 'D:', 'GSSMS-Android-APP', 'tool', 'report_parity', 'fixtures')
-# Normalize path
-FIXTURES_DIR = r'D:\GSSMS-Android-APP\tool\report_parity\fixtures'
+FIXTURES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fixtures')
 os.makedirs(FIXTURES_DIR, exist_ok=True)
 
 # 1. checklist_pm_full
