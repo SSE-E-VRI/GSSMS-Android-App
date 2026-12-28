@@ -5,6 +5,7 @@ import 'package:gssms_mobile/core/widgets/section_card.dart';
 import 'package:gssms_mobile/features/assets/domain/models/asset.dart';
 import 'package:gssms_mobile/features/assets/domain/models/asset_component.dart';
 import 'package:gssms_mobile/features/assets/domain/models/asset_maintenance_summary.dart';
+import 'package:gssms_mobile/core/utils/pm_status.dart';
 import 'package:gssms_mobile/features/assets/domain/models/asset_replacement_event.dart';
 import 'package:gssms_mobile/features/assets/domain/models/asset_specification.dart';
 import 'package:gssms_mobile/features/assets/domain/models/reliability_metrics.dart';
@@ -351,27 +352,113 @@ class _MaintenanceStatusCard extends ConsumerWidget {
           builder: (context, data) {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: _cadences.map((c) {
-                final status = data.scheduleTypeSummary[c.$1];
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(c.$2, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Last done: ${status?.lastDoneDate != null ? dateFormat.format(status!.lastDoneDate!) : '—'}   '
-                        'Next due: ${status?.nextDueDate != null ? dateFormat.format(status!.nextDueDate!) : '—'}',
-                        style: TextStyle(fontSize: 12, color: context.gssms.textSecondary),
-                      ),
-                    ],
-                  ),
-                );
-              }).toList(),
+              children: [
+                if (data.pmCalendar != null) ...[
+                  _PmCalendarBlock(data.pmCalendar!),
+                  const Divider(height: 20),
+                ],
+                ..._cadences.map((c) {
+                  final status = data.scheduleTypeSummary[c.$1];
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(c.$2, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Last done: ${status?.lastDoneDate != null ? dateFormat.format(status!.lastDoneDate!) : '—'}   '
+                          'Next due: ${status?.nextDueDate != null ? dateFormat.format(status!.nextDueDate!) : '—'}',
+                          style: TextStyle(fontSize: 12, color: context.gssms.textSecondary),
+                        ),
+                      ],
+                    ),
+                  );
+                }),
+              ],
             );
           },
         ),
+      ],
+    );
+  }
+}
+
+/// What the governing Maintenance Calendar says about this asset.
+class _PmCalendarBlock extends StatelessWidget {
+  const _PmCalendarBlock(this.pm);
+
+  final PmCalendarSummary pm;
+
+  @override
+  Widget build(BuildContext context) {
+    final date = DateFormat('dd MMM yyyy');
+    final calendar = switch (pm.calendar) {
+      'ASSET' => pm.category == null ? 'Asset' : 'Asset (${pm.category})',
+      'STATION' => 'Station',
+      _ => '—',
+    };
+
+    String occurrence(PmCalendarEntry e) => [
+          if (e.scheduleType != null) pmTypeLabel(e.scheduleType),
+          if (e.plannedMonth != null) pmMonthLabel(e.plannedMonth),
+        ].join(', ');
+
+    String lines(Iterable<String> values) {
+      final text = values.where((v) => v.isNotEmpty).join('\n');
+      return text.isEmpty ? '—' : text;
+    }
+
+    final current = pm.current;
+    final last = pm.lastCompleted;
+    final next = pm.nextPlanned;
+    final days = current?.daysOverdue ?? 0;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _infoRow('Calendar', calendar),
+        if (!pm.configured)
+          _infoRow('Current', pmStatusLabel('CONFIGURATION_PENDING'))
+        else
+          _infoRow(
+            'Current',
+            current == null
+                ? '—'
+                : lines([
+                    occurrence(current),
+                    [
+                      if (current.dueDate != null)
+                        'Due ${date.format(current.dueDate!)}',
+                      if (current.status != null)
+                        '${pmStatusLabel(current.status)}'
+                            '${days > 0 ? ' $days ${days == 1 ? 'day' : 'days'}' : ''}',
+                    ].join(', '),
+                    if (current.workOrderNumber != null)
+                      'Job Work ${current.workOrderNumber}',
+                  ]),
+          ),
+        _infoRow(
+          'Last completed',
+          last == null
+              ? '—'
+              : lines([
+                  occurrence(last),
+                  if (last.completedOn != null)
+                    'on ${date.format(last.completedOn!)}',
+                ]),
+        ),
+        if (pm.configured)
+          _infoRow(
+            'Next planned',
+            next == null
+                ? '—'
+                : lines([
+                    occurrence(next),
+                    if (next.dueDate != null)
+                      'Due ${date.format(next.dueDate!)}',
+                  ]),
+          ),
       ],
     );
   }

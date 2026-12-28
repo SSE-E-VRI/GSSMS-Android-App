@@ -744,7 +744,17 @@ class _AttentionSection extends ConsumerWidget {
         if (dashboardState is DashboardError && loaded == null) return -1;
         if (loaded is! DashboardLoaded) return 0;
         return loaded.attention.overdue.length +
-            loaded.attention.dueSoon.length;
+            loaded.attention.next7Days.length;
+      }),
+    );
+    final pendingCount = ref.watch(
+      dashboardControllerProvider.select((dashboardState) {
+        final loaded = dashboardState is DashboardError
+            ? dashboardState.previousLoaded
+            : dashboardState;
+        return loaded is DashboardLoaded
+            ? loaded.attention.generationPending.length
+            : 0;
       }),
     );
     final overdueCount = ref.watch(
@@ -795,7 +805,7 @@ class _AttentionSection extends ConsumerWidget {
                   : 0;
             }),
           );
-    final needsAttention = totalAttention > 0;
+    final needsAttention = totalAttention > 0 || pendingCount > 0;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: GssmsSpacing.s20),
@@ -814,7 +824,7 @@ class _AttentionSection extends ConsumerWidget {
               emphasize: needsAttention,
               message: needsAttention
                   ? _attentionMessage(
-                      overdueCount, totalAttention - overdueCount)
+                      overdueCount, totalAttention - overdueCount, pendingCount)
                   : 'No scheduled maintenance is overdue or due this week.',
               action: needsAttention && sessionAllows(session, 'dashboard.view')
                   ? TextButton(
@@ -932,10 +942,11 @@ class _ContractJobWorksSection extends ConsumerWidget {
 
 /// "3 overdue · 2 due this week" reads better than a bare total, and the
 /// overdue part is what a supervisor acts on first.
-String _attentionMessage(int overdue, int dueSoon) {
+String _attentionMessage(int overdue, int dueSoon, int generationPending) {
   final parts = <String>[
     if (overdue > 0) '$overdue overdue',
     if (dueSoon > 0) '$dueSoon due this week',
+    if (generationPending > 0) '$generationPending generation pending',
   ];
   return '${parts.join(' · ')} — schedules need attention';
 }

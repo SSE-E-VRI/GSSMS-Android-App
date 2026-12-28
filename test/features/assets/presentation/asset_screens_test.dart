@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gssms_mobile/features/assets/data/asset_api_service.dart';
 import 'package:gssms_mobile/features/assets/data/asset_repository.dart';
 import 'package:gssms_mobile/features/assets/domain/models/asset.dart';
+import 'package:gssms_mobile/features/assets/domain/models/asset_maintenance_summary.dart';
 import 'package:gssms_mobile/features/assets/presentation/controllers/asset_controllers.dart';
 import 'package:gssms_mobile/features/assets/presentation/screens/asset_detail_screen.dart';
 import 'package:gssms_mobile/features/assets/presentation/screens/asset_list_screen.dart';
@@ -103,6 +104,81 @@ void main() {
       // "Log Complaint for Asset" was removed — creating a complaint now
       // lives only in the Complaints module's own list screen.
       expect(find.byKey(const Key('action_log_asset_complaint')), findsNothing);
+    });
+
+    Future<void> pumpMaintenanceStatus(
+        WidgetTester tester, Map<String, dynamic> pm) async {
+      tester.view.physicalSize = const Size(800, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      when(() => mockRepo.fetchAssetById(42))
+          .thenAnswer((_) async => testAssets[0]);
+      when(() => mockRepo.fetchMaintenanceSummary(42)).thenAnswer(
+          (_) async => AssetMaintenanceSummary.fromJson({'pm_calendar': pm}));
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            assetRepositoryProvider.overrideWithValue(mockRepo),
+            authControllerProvider.overrideWith(
+              () => FakeAuthenticatedController(
+                fakeSession(permissions: const ['assets.view']),
+              ),
+            ),
+          ],
+          child: const MaterialApp(home: AssetDetailScreen(assetId: 42)),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('AssetDetailScreen names the calendar and its occurrences',
+        (tester) async {
+      await pumpMaintenanceStatus(tester, const {
+        'active': true,
+        'calendar': 'ASSET',
+        'category': 'CLS Panels',
+        'configured': true,
+        'current': {
+          'schedule_type': 'QUARTERLY',
+          'planned_month': '2026-12',
+          'due_date': '2026-12-17',
+          'status': 'OVERDUE',
+          'days_overdue': 11,
+          'work_order_number': 'VRI-202612-0071',
+        },
+        'next_planned': {
+          'schedule_type': 'MONTHLY',
+          'planned_month': '2027-01',
+          'due_date': '2027-01-01',
+        },
+      });
+
+      expect(find.text('Asset (CLS Panels)'), findsOneWidget);
+      expect(find.textContaining('Quarterly, December 2026'), findsOneWidget);
+      expect(find.textContaining('Overdue 11 days'), findsOneWidget);
+      expect(find.textContaining('Job Work VRI-202612-0071'), findsOneWidget);
+      expect(find.text('Last completed'), findsOneWidget);
+      expect(find.textContaining('Monthly, January 2027'), findsOneWidget);
+    });
+
+    testWidgets('AssetDetailScreen shows Configuration pending',
+        (tester) async {
+      await pumpMaintenanceStatus(tester, const {
+        'active': true,
+        'calendar': 'ASSET',
+        'configured': false,
+      });
+
+      expect(find.text('Configuration pending'), findsOneWidget);
+      expect(find.text('Next planned'), findsNothing);
+    });
+
+    testWidgets('AssetDetailScreen is unchanged without an active calendar',
+        (tester) async {
+      await pumpMaintenanceStatus(tester, const {'active': false});
+
+      expect(find.text('Calendar'), findsNothing);
+      expect(find.text('Monthly Schedule'), findsOneWidget);
     });
 
     testWidgets('AssetDetailScreen falls back to the asset id while loading',
