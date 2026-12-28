@@ -14,9 +14,14 @@ class AttentionItem extends Equatable {
     // station rows (and for cached payloads predating the backend keys).
     this.assetId,
     this.assetName,
+    this.scheduleType,
+    this.calendarStatus,
+    this.checklistAssigned,
   });
 
-  final int id;
+  /// Null for work the calendar plans but that has not been raised yet; such
+  /// a row has no schedule or Job Work to open.
+  final int? id;
   final String masterName;
   final String? stationName;
   final String? depotName;
@@ -26,9 +31,14 @@ class AttentionItem extends Equatable {
   final int? assetId;
   final String? assetName;
 
+  // Maintenance Calendar fields: null on servers without it.
+  final String? scheduleType;
+  final String? calendarStatus;
+  final bool? checklistAssigned;
+
   factory AttentionItem.fromJson(Map<String, dynamic> json) {
     return AttentionItem(
-      id: asJsonInt(json['id']) ?? 0,
+      id: asJsonInt(json['id']),
       masterName: asJsonString(json['master_name']) ??
           asJsonString(json['name']) ??
           'Schedule Item',
@@ -41,6 +51,9 @@ class AttentionItem extends Equatable {
       priority: asJsonString(json['priority']),
       assetId: asJsonInt(json['asset_id']),
       assetName: asJsonString(json['asset_name']),
+      scheduleType: asJsonNonBlankString(json['schedule_type']),
+      calendarStatus: asJsonNonBlankString(json['calendar_status']),
+      checklistAssigned: asJsonBool(json['checklist_assigned']),
     );
   }
 
@@ -55,6 +68,9 @@ class AttentionItem extends Equatable {
         priority,
         assetId,
         assetName,
+        scheduleType,
+        calendarStatus,
+        checklistAssigned,
       ];
 }
 
@@ -63,11 +79,37 @@ class AttentionSummary extends Equatable {
     this.overdue = const [],
     this.dueSoon = const [],
     this.upcoming = const [],
+    this.generationPending = const [],
+    this.plannedWithin7d = const [],
+    this.notInCalendar = const [],
   });
 
   final List<AttentionItem> overdue;
   final List<AttentionItem> dueSoon;
   final List<AttentionItem> upcoming;
+
+  /// Due but not raised. Never counted as overdue.
+  final List<AttentionItem> generationPending;
+  final List<AttentionItem> plannedWithin7d;
+
+  /// Open jobs the calendar does not plan. Never counted as overdue.
+  final List<AttentionItem> notInCalendar;
+
+  /// Raised and not-yet-raised work due this week, earliest first.
+  List<AttentionItem> get next7Days {
+    if (plannedWithin7d.isEmpty) return dueSoon;
+    final rows = [...dueSoon, ...plannedWithin7d];
+    final order = List.generate(rows.length, (i) => i)
+      ..sort((a, b) {
+        final x = rows[a].dueDate;
+        final y = rows[b].dueDate;
+        final byDate = x == null
+            ? (y == null ? 0 : 1)
+            : (y == null ? -1 : x.compareTo(y));
+        return byDate != 0 ? byDate : a.compareTo(b);
+      });
+    return [for (final i in order) rows[i]];
+  }
 
   factory AttentionSummary.fromJson(Map<String, dynamic> json) {
     final rawOverdue = json['overdue'] as List<dynamic>? ?? const [];
@@ -75,6 +117,15 @@ class AttentionSummary extends Equatable {
         (json['due_within_7d'] ?? json['due_soon']) as List<dynamic>? ??
             const [];
     final rawUpcoming = json['upcoming'] as List<dynamic>? ?? const [];
+    final calendarActive = asJsonBool(json['pm_calendar_active']) ?? false;
+    List<AttentionItem> calendarList(String key) {
+      final raw = json[key];
+      if (!calendarActive || raw is! List) return const [];
+      return raw
+          .whereType<Map<String, dynamic>>()
+          .map(AttentionItem.fromJson)
+          .toList();
+    }
 
     return AttentionSummary(
       overdue: rawOverdue
@@ -89,11 +140,21 @@ class AttentionSummary extends Equatable {
           .whereType<Map<String, dynamic>>()
           .map(AttentionItem.fromJson)
           .toList(),
+      generationPending: calendarList('generation_pending'),
+      plannedWithin7d: calendarList('planned_within_7d'),
+      notInCalendar: calendarList('not_in_calendar'),
     );
   }
 
   @override
-  List<Object?> get props => [overdue, dueSoon, upcoming];
+  List<Object?> get props => [
+        overdue,
+        dueSoon,
+        upcoming,
+        generationPending,
+        plannedWithin7d,
+        notInCalendar,
+      ];
 }
 
 class WorkOrderStatusSegment extends Equatable {

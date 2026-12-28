@@ -57,6 +57,90 @@ class AssetMaintenanceWorkOrder extends Equatable {
   List<Object?> get props => [id, title, status, ticketNumber, dueDate, scheduledDate];
 }
 
+/// One occurrence inside [PmCalendarSummary]: current, last completed or next
+/// planned. Each sends only the fields that apply to it.
+class PmCalendarEntry extends Equatable {
+  const PmCalendarEntry({
+    this.scheduleType,
+    this.plannedMonth,
+    this.dueDate,
+    this.completedOn,
+    this.status,
+    this.daysOverdue,
+    this.workOrderNumber,
+  });
+
+  final String? scheduleType;
+
+  /// `YYYY-MM`.
+  final String? plannedMonth;
+  final DateTime? dueDate;
+  final DateTime? completedOn;
+  final String? status;
+  final int? daysOverdue;
+  final String? workOrderNumber;
+
+  static PmCalendarEntry? tryParse(dynamic json) {
+    if (json is! Map) return null;
+    return PmCalendarEntry(
+      scheduleType: asJsonNonBlankString(json['schedule_type']),
+      plannedMonth: asJsonNonBlankString(json['planned_month']),
+      dueDate: asJsonDateTime(json['due_date']),
+      completedOn: asJsonDateTime(json['completed_on']),
+      status: asJsonNonBlankString(json['status']),
+      daysOverdue: asJsonInt(json['days_overdue']),
+      workOrderNumber: asJsonNonBlankString(json['work_order_number']),
+    );
+  }
+
+  @override
+  List<Object?> get props => [
+        scheduleType,
+        plannedMonth,
+        dueDate,
+        completedOn,
+        status,
+        daysOverdue,
+        workOrderNumber,
+      ];
+}
+
+/// The `pm_calendar` block. Only parsed while the server says it is active.
+class PmCalendarSummary extends Equatable {
+  const PmCalendarSummary({
+    this.calendar,
+    this.category,
+    this.configured = true,
+    this.current,
+    this.lastCompleted,
+    this.nextPlanned,
+  });
+
+  /// `STATION` or `ASSET`.
+  final String? calendar;
+  final String? category;
+  final bool configured;
+  final PmCalendarEntry? current;
+  final PmCalendarEntry? lastCompleted;
+  final PmCalendarEntry? nextPlanned;
+
+  static PmCalendarSummary? tryParse(dynamic json) {
+    if (json is! Map || asJsonBool(json['active']) != true) return null;
+    return PmCalendarSummary(
+      calendar: asJsonNonBlankString(json['calendar']),
+      category: asJsonNonBlankString(json['category']),
+      configured: asJsonBool(json['configured']) ?? true,
+      current: PmCalendarEntry.tryParse(json['current']),
+      lastCompleted: PmCalendarEntry.tryParse(json['last_completed']),
+      nextPlanned: PmCalendarEntry.tryParse(json['next_planned']),
+    );
+  }
+
+  @override
+  List<Object?> get props =>
+      [calendar, category, configured, current, lastCompleted, nextPlanned];
+}
+
 /// `GET /api/v1/assets/{id}/maintenance-summary/` — backs both web's
 /// "Asset Maintenance Status" panel (via [scheduleTypeSummary]) and the
 /// Maintenance tab (via [openWorkOrders]/[completedWorkOrders]).
@@ -67,6 +151,7 @@ class AssetMaintenanceSummary extends Equatable {
     this.scheduleTypeSummary = const {},
     this.openWorkOrders = const [],
     this.completedWorkOrders = const [],
+    this.pmCalendar,
   });
 
   final DateTime? nextDueDate;
@@ -78,6 +163,9 @@ class AssetMaintenanceSummary extends Equatable {
   final Map<String, ScheduleCadenceStatus> scheduleTypeSummary;
   final List<AssetMaintenanceWorkOrder> openWorkOrders;
   final List<AssetMaintenanceWorkOrder> completedWorkOrders;
+
+  /// Null on servers without the Maintenance Calendar, or before it applies.
+  final PmCalendarSummary? pmCalendar;
 
   factory AssetMaintenanceSummary.fromJson(Map<String, dynamic> json) {
     DateTime? parse(dynamic v) =>
@@ -106,6 +194,7 @@ class AssetMaintenanceSummary extends Equatable {
       scheduleTypeSummary: summary,
       openWorkOrders: parseWos(json['open_work_orders']),
       completedWorkOrders: parseWos(json['completed_work_orders']),
+      pmCalendar: PmCalendarSummary.tryParse(json['pm_calendar']),
     );
   }
 
@@ -116,5 +205,6 @@ class AssetMaintenanceSummary extends Equatable {
         scheduleTypeSummary,
         openWorkOrders,
         completedWorkOrders,
+        pmCalendar,
       ];
 }

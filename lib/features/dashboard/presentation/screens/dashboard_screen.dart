@@ -4,8 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:gssms_mobile/core/sync/widgets/sync_status_badge.dart';
 import 'package:gssms_mobile/core/theme/app_theme.dart';
+import 'package:gssms_mobile/core/utils/pm_status.dart';
 import 'package:gssms_mobile/core/widgets/org_scope_app_bar_filter.dart';
 import 'package:gssms_mobile/core/widgets/org_scope_filter_bar.dart';
+import 'package:gssms_mobile/features/auth/domain/models/auth_role.dart';
 import 'package:gssms_mobile/features/auth/domain/models/user_session.dart';
 import 'package:gssms_mobile/features/auth/domain/rbac.dart';
 import 'package:gssms_mobile/features/auth/presentation/controllers/auth_controller.dart';
@@ -34,6 +36,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   /// glance and every card behaves the same way.
   static const _cardPreview = 2;
   bool _attentionExpanded = false;
+  bool _generationPendingExpanded = false;
+  bool _notInCalendarExpanded = false;
   @override
   void initState() {
     super.initState();
@@ -212,13 +216,18 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
   Widget _buildAttentionSection(AttentionSummary attention, UserSession? session) {
     final canOpen = sessionAllows(session, 'maintenance.view');
-    final total = attention.overdue.length + attention.dueSoon.length;
-    final limit = (!canOpen && _attentionExpanded) ? total : _cardPreview;
+    final next7Days = attention.next7Days;
+    final total = attention.overdue.length + next7Days.length;
+    // The scheduled-task list has no unraised work, so those rows can only be
+    // seen by expanding the card.
+    final viewAllOpensList = canOpen && attention.plannedWithin7d.isEmpty;
+    final limit =
+        (!viewAllOpensList && _attentionExpanded) ? total : _cardPreview;
     final shownOverdue = attention.overdue.take(limit).toList();
-    final shownDueSoon =
-        attention.dueSoon.take(limit - shownOverdue.length).toList();
+    final shownDueSoon = next7Days.take(limit - shownOverdue.length).toList();
     final hasOverdue = attention.overdue.isNotEmpty;
-    final hasDueSoon = attention.dueSoon.isNotEmpty;
+    final hasDueSoon = next7Days.isNotEmpty;
+    final hasPending = attention.generationPending.isNotEmpty;
 
     return Card(
       elevation: 2,
@@ -258,7 +267,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     style: TextStyle(color: context.gssms.danger.foreground, fontSize: 11, fontWeight: FontWeight.bold),
                   ),
                 ),
-                if (attention.dueSoon.isNotEmpty) ...[
+                if (hasDueSoon) ...[
                   Container(
                     key: const Key('attention_due_soon_badge'),
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -267,7 +276,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Text(
-                      '${attention.dueSoon.length} Due soon',
+                      '${next7Days.length} Due soon',
                       style: TextStyle(color: context.gssms.warning.foreground, fontSize: 11, fontWeight: FontWeight.bold),
                     ),
                   ),
@@ -275,7 +284,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               ],
             ),
             const SizedBox(height: 12),
-            if (!hasOverdue && !hasDueSoon)
+            if (!hasOverdue && !hasDueSoon && !hasPending)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 child: Row(
@@ -289,7 +298,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   ],
                 ),
               )
-            else ...[
+            else if (hasOverdue || hasDueSoon) ...[
               if (shownOverdue.isNotEmpty) ...[
                 Text('Overdue Schedules', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: context.gssms.danger.foreground)),
                 const SizedBox(height: 6),
@@ -309,16 +318,68 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   count: total,
                   // Users who can open the scheduled-task list go there;
                   // others expand the card in place.
-                  expanded: !canOpen && _attentionExpanded,
-                  onPressed: canOpen
+                  expanded: !viewAllOpensList && _attentionExpanded,
+                  onPressed: viewAllOpensList
                       ? () => _push(const PendingActionsScreen())
                       : () => setState(() => _attentionExpanded = !_attentionExpanded),
                 ),
             ],
+            ..._calendarGroup(
+              title: 'Generation pending',
+              items: attention.generationPending,
+              tone: GssmsTone.info,
+              canOpen: canOpen,
+              expanded: _generationPendingExpanded,
+              viewAllKey: const Key('dashboard_generation_pending_view_all'),
+              onToggle: () => setState(() =>
+                  _generationPendingExpanded = !_generationPendingExpanded),
+            ),
+            ..._calendarGroup(
+              title: 'Not in calendar',
+              items: attention.notInCalendar,
+              tone: GssmsTone.neutral,
+              canOpen: canOpen,
+              expanded: _notInCalendarExpanded,
+              viewAllKey: const Key('dashboard_not_in_calendar_view_all'),
+              onToggle: () => setState(
+                  () => _notInCalendarExpanded = !_notInCalendarExpanded),
+            ),
           ],
         ),
       ),
     );
+  }
+
+  /// A group outside the Overdue and Due soon counts, with its own preview.
+  List<Widget> _calendarGroup({
+    required String title,
+    required List<AttentionItem> items,
+    required GssmsTone tone,
+    required bool canOpen,
+    required bool expanded,
+    required Key viewAllKey,
+    required VoidCallback onToggle,
+  }) {
+    if (items.isEmpty) return const [];
+    return [
+      const SizedBox(height: 10),
+      Text('$title (${items.length})',
+          style: TextStyle(
+              fontWeight: FontWeight.bold,
+              fontSize: 13,
+              color: context.gssms.tone(tone).foreground)),
+      const SizedBox(height: 6),
+      ...items.take(expanded ? items.length : _cardPreview).map((item) =>
+          _buildAttentionTile(item,
+              isOverdue: false, canOpen: canOpen, tone: tone)),
+      if (items.length > _cardPreview)
+        _viewAllButton(
+          key: viewAllKey,
+          count: items.length,
+          expanded: expanded,
+          onPressed: onToggle,
+        ),
+    ];
   }
 
   /// The one "View all (N)" link both summary cards end with.
@@ -341,7 +402,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   }
 
   Widget _buildAttentionTile(AttentionItem item,
-      {required bool isOverdue, required bool canOpen}) {
+      {required bool isOverdue, required bool canOpen, GssmsTone? tone}) {
     final days = item.daysOverdue ??
         (item.dueDate != null
             ? DateTime.now().difference(item.dueDate!).inDays
@@ -354,7 +415,20 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       else if ((item.depotName ?? '').isNotEmpty)
         item.depotName!,
     ].join(' • ');
-    final palette = isOverdue ? context.gssms.danger : context.gssms.warning;
+    final palette = tone != null
+        ? context.gssms.tone(tone)
+        : (isOverdue ? context.gssms.danger : context.gssms.warning);
+    final unraised = item.id == null;
+    final statusTag = tone == GssmsTone.neutral
+        ? pmStatusLabel('NOT_IN_CALENDAR')
+        : (unraised && item.calendarStatus != null
+            ? pmStatusLabel(item.calendarStatus)
+            : null);
+    final role = sessionOf(ref)?.primaryRole;
+    final missingChecklist = item.checklistAssigned == false &&
+        (role == AuthRole.superAdmin || role == AuthRole.divAdmin);
+    final noteStyle =
+        TextStyle(fontSize: 11, color: context.gssms.textSecondary);
     final dateStr = item.dueDate != null ? DateFormat('dd/MM/yyyy').format(item.dueDate!) : 'Pending';
 
     final tile = Container(
@@ -382,6 +456,14 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     item.masterName,
                     style: TextStyle(fontSize: 11, color: context.gssms.textSecondary),
                   ),
+                if (statusTag != null) Text(statusTag, style: noteStyle),
+                if (missingChecklist)
+                  Text(
+                    item.scheduleType == null
+                        ? 'No checklist assigned'
+                        : 'No ${pmTypeLabel(item.scheduleType)} checklist assigned',
+                    style: noteStyle,
+                  ),
               ],
             ),
           ),
@@ -403,7 +485,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         ],
       ),
     );
-    if (!canOpen) return tile;
+    if (!canOpen || unraised) return tile;
     return Semantics(
       button: true,
       child: InkWell(
